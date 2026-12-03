@@ -1,8 +1,7 @@
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import router from '@/router'
 import { useAuthStore } from '@/stores/auth'
-import { seguridadService } from '@/modules/seguridad/services/seguridadService'
-import { notificacionesService } from '@/services/notificacionesService'
+import { seguridadService, evaluarSeguridadPassword } from '@/modules/seguridad/services/seguridadService'
 
 export { router }
 export const authStore = useAuthStore()
@@ -12,6 +11,7 @@ export const modoVista = ref<'login' | 'recuperacion' | 'setup'>('login')
 export const cargandoEstadoInicial = ref(false)
 export const requiereConfiguracionInicial = ref(false)
 export const cuentaBloqueada = ref(false)
+export const intentosRestantesLogin = ref<number | null>(null)
 
 // Formulario de Login
 export const formLogin = reactive({
@@ -39,7 +39,10 @@ export const formSetup = reactive({
   claveSecreta: '',
 })
 export const cargandoSetup = ref(false)
+export const mostrarClaveSecretaSetup = ref(false)
 export const mostrarPasswordSetup = ref(false)
+export const mostrarConfirmarPasswordSetup = ref(false)
+export const evalPasswordSetup = computed(() => evaluarSeguridadPassword(formSetup.password))
 
 // Alertas y Notificaciones
 export const mensajeError = ref('')
@@ -49,6 +52,7 @@ export function limpiarMensajes() {
   mensajeError.value = ''
   mensajeExito.value = ''
   cuentaBloqueada.value = false
+  intentosRestantesLogin.value = null
 }
 
 export function obtenerRutaDestino(): string {
@@ -58,15 +62,27 @@ export function obtenerRutaDestino(): string {
   return authStore.isCajero ? '/pos' : '/dashboard'
 }
 
+let redirigiendo = false
+
 export async function redirigirSegunRol() {
+  if (redirigiendo) return
+  redirigiendo = true
   const destino = obtenerRutaDestino()
+  const destinoUrl = router.resolve(destino).href
+
   try {
-    const failure = await router.replace(destino)
-    if (failure && router.currentRoute.value.path === '/') {
-      window.location.replace(destino)
+    const resultado = await Promise.race([
+      router.replace(destino),
+      new Promise<'TIMEOUT'>((resolve) => setTimeout(() => resolve('TIMEOUT'), 1200)),
+    ])
+
+    if (resultado === 'TIMEOUT' || resultado || router.currentRoute.value.path === '/') {
+      window.location.replace(destinoUrl)
     }
   } catch {
-    window.location.replace(destino)
+    window.location.replace(destinoUrl)
+  } finally {
+    redirigiendo = false
   }
 }
 
@@ -120,8 +136,9 @@ export async function handleRegistrarPrimerAdmin() {
     return
   }
 
-  if (formSetup.password.length < 6) {
-    mensajeError.value = 'La contraseña debe tener al menos 6 caracteres.'
+  const evalSetup = evaluarSeguridadPassword(formSetup.password)
+  if (!evalSetup.esValida) {
+    mensajeError.value = evalSetup.mensajeError
     return
   }
 
@@ -187,6 +204,8 @@ export async function handleLogin() {
     }, 1200)
   } catch (err: any) {
     cuentaBloqueada.value = err.httpStatus === 423 || err.errorCode === 'CUENTA_BLOQUEADA'
+    intentosRestantesLogin.value =
+      typeof err.intentosRestantes === 'number' ? err.intentosRestantes : null
     mensajeError.value =
       err.userMessage || 'Credenciales inválidas o servidor inalcanzable.'
   } finally {
@@ -209,16 +228,6 @@ export async function handleSolicitarRecuperacion() {
     mensajeRecuperacion.value =
       res.mensaje ||
       'Solicitud enviada exitosamente. El propietario revisará su caso para asignarle una nueva contraseña.'
-
-    try {
-      await notificacionesService.crearNotificacion({
-        rolDestino: 3,
-        tipoNotificacion: 7,
-        tituloAlerta: 'Solicitud de Recuperación de Contraseña',
-        mensajeAlerta: `El usuario @${formRecuperar.usuario.trim()} ha solicitado el restablecimiento de su contraseña.`,
-        direccion: '/admin/usuarios',
-      })
-    } catch (_) {}
   } catch (err: any) {
     cuentaBloqueada.value = err.httpStatus === 423 || err.errorCode === 'CUENTA_BLOQUEADA'
     mensajeError.value =

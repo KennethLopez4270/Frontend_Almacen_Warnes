@@ -10,6 +10,7 @@ import {
   type ActualizarProveedorRequest,
 } from '../services/proveedorService'
 import { inventarioService, type SucursalDTO } from '@/modules/inventario/services/inventarioService'
+import { mostrarToast, type ToastTipo } from '@/components/common/useToast'
 
 export const { usuarioActivoId, rolActivo, sucursalActivaId, cargarUsuarios } = useUsuarioActivo()
 
@@ -50,29 +51,11 @@ export const puedeGestionarProveedores = computed(() => {
 })
 
 // ====================================================================
-// 2. GESTIÓN DE NOTIFICACIONES TOAST
+// 2. GESTIÓN DE NOTIFICACIONES TOAST (DELEGADO AL COMPONENTE GLOBAL)
 // ====================================================================
 
-export interface ToastItem {
-  id: number
-  titulo: string
-  mensaje: string
-  tipo: 'success' | 'danger' | 'warning' | 'info'
-}
-
-export const toasts = ref<ToastItem[]>([])
-export let toastSeq = 0
-
-export function agregarToast(titulo: string, mensaje: string, tipo: 'success' | 'danger' | 'warning' | 'info' = 'info') {
-  const id = ++toastSeq
-  toasts.value.push({ id, titulo, mensaje, tipo })
-  setTimeout(() => {
-    toasts.value = toasts.value.filter((t) => t.id !== id)
-  }, 4500)
-}
-
-export function removerToast(id: number) {
-  toasts.value = toasts.value.filter((t) => t.id !== id)
+export function agregarToast(titulo: string, mensaje: string, tipo: ToastTipo = 'info') {
+  mostrarToast(tipo, mensaje, titulo)
 }
 
 export function extraerError(err: any): string {
@@ -89,7 +72,7 @@ export function extraerError(err: any): string {
 
 export async function cargarKpis() {
   try {
-    const sucId = rolActivo.value !== 3 ? (sucursalActivaId.value || 1) : sucursalSeleccionadaId.value
+    const sucId = sucursalActivaId.value || 1
     kpis.value = await proveedorService.obtenerKpis(sucId)
   } catch (err: any) {
     console.error('Error cargando KPIs:', err)
@@ -99,9 +82,7 @@ export async function cargarKpis() {
 export async function cargarProveedores() {
   cargando.value = true
   try {
-    if (rolActivo.value !== 3) {
-      sucursalSeleccionadaId.value = sucursalActivaId.value || 1
-    }
+    sucursalSeleccionadaId.value = sucursalActivaId.value || 1
     listaProveedores.value = await proveedorService.listarProveedores(
       filtroBusqueda.value,
       filtroProducto.value,
@@ -150,9 +131,7 @@ export const formProveedor = ref({
 export function abrirModalCrear() {
   modoEdicion.value = false
   proveedorIdEdicion.value = null
-  const sucPorDefecto = rolActivo.value !== 3
-    ? (sucursalActivaId.value || 1)
-    : (sucursalSeleccionadaId.value || listaSucursales.value[0]?.sucursalId || (listaSucursales.value[0] as any)?.sucursal_id || 1)
+  const sucPorDefecto = sucursalActivaId.value || 1
   formProveedor.value = {
     nombreEmpresa: '',
     nombreContacto: '',
@@ -416,8 +395,6 @@ export async function inicializarProveedores() {
   } catch (e) {
     console.error('Error cargando sucursales en Proveedores:', e)
   }
-  if (rolActivo.value !== 3) {
-    sucursalSeleccionadaId.value = sucursalActivaId.value || 1
-  }
+  sucursalSeleccionadaId.value = sucursalActivaId.value || 1
   await Promise.all([cargarKpis(), cargarProveedores()])
 }

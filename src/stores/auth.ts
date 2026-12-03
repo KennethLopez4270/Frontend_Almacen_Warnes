@@ -18,8 +18,34 @@ const STORAGE_KEYS = {
   HORA_SESION_ABIERTA: 'tw_hora_sesion_abierta',
 }
 
+function isJwtExpired(jwt: string | null): boolean {
+  if (!jwt) return true
+  try {
+    const parts = jwt.split('.')
+    if (parts.length !== 3 || !parts[1]) return true
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const payloadJson = decodeURIComponent(
+      atob(base64)
+        .split('')
+        .map((c) => '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2))
+        .join('')
+    )
+    const payload = JSON.parse(payloadJson)
+    if (typeof payload.exp === 'number') {
+      return payload.exp * 1000 <= Date.now()
+    }
+    return false
+  } catch {
+    return true
+  }
+}
+
 export const useAuthStore = defineStore('auth', () => {
-  // State inicial recuperado de localStorage
+  // State inicial recuperado de localStorage (limpiar si el token JWT ya expiró)
+  const rawToken = localStorage.getItem(STORAGE_KEYS.TOKEN)
+  if (rawToken && isJwtExpired(rawToken)) {
+    Object.values(STORAGE_KEYS).forEach((k) => localStorage.removeItem(k))
+  }
   const token = ref<string | null>(localStorage.getItem(STORAGE_KEYS.TOKEN))
   const usuarioId = ref<number | null>(
     localStorage.getItem(STORAGE_KEYS.USER_ID)
@@ -59,7 +85,7 @@ export const useAuthStore = defineStore('auth', () => {
   const mostrarBannerJornada = ref<boolean>(false)
 
   // Getters
-  const isAuthenticated = computed(() => !!token.value && !!usuarioId.value)
+  const isAuthenticated = computed(() => !!token.value && !!usuarioId.value && !isJwtExpired(token.value))
   const isPropietario = computed(() => rolId.value === ROLES_USUARIO.PROPIETARIO)
   const isSupervisor = computed(() => rolId.value === ROLES_USUARIO.SUPERVISOR)
   const isCajero = computed(() => rolId.value === ROLES_USUARIO.CAJERO)

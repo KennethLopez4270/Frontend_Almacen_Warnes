@@ -1,11 +1,22 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
+import TablePagination from '@/components/common/TablePagination.vue'
+import { usePagination } from '@/components/common/usePagination'
 import {
+  esPropietario,
+  esSoloLectura,
   tabActivo,
   sucursales,
   cargando,
   searchQuery,
   mostrarBajas,
+  configVencimientos,
+  cargandoVencimientos,
+  diasGlobalInput,
+  guardandoVencimientoGlobal,
+  guardandoCategoriaId,
+  diasDraftPorCategoria,
+  totalLotesEnAlertaVencimiento,
   modalCrearVisible,
   cargandoCrear,
   formCrear,
@@ -16,13 +27,15 @@ import {
   modalBajaVisible,
   cargandoBaja,
   sucursalABaja,
-  toasts,
-  cerrarToast,
   totalSucursales,
   totalActivas,
   totalUsuariosAsignados,
   sucursalesFiltradas,
   cargarSucursales,
+  cargarConfigVencimientos,
+  recargarConfiguracion,
+  aplicarVencimientoGlobal,
+  guardarVencimientoCategoria,
   abrirModalCrear,
   guardarNuevaSucursal,
   abrirModalEditar,
@@ -32,29 +45,27 @@ import {
   formatearFecha,
 } from './ConfiguracionView'
 
+const {
+  paginaActual: paginaSucursales,
+  tamanioPagina: tamanioSucursales,
+  totalRegistros: totalSucursalesPag,
+  itemsPaginados: sucursalesPaginadas,
+} = usePagination(sucursalesFiltradas, 10)
+
+const {
+  paginaActual: paginaVencimientos,
+  tamanioPagina: tamanioVencimientos,
+  totalRegistros: totalVencimientosPag,
+  itemsPaginados: vencimientosPaginados,
+} = usePagination(configVencimientos, 10)
+
 onMounted(async () => {
-  await cargarSucursales()
+  await recargarConfiguracion()
 })
 </script>
 
 <template>
   <div class="user-wrapper">
-    <!-- TOASTS FLOTANTES -->
-    <div class="toast-container">
-      <div
-        v-for="t in toasts"
-        :key="t.id"
-        class="toast-item"
-        :class="`toast-${t.tipo === 'error' ? 'danger' : t.tipo}`"
-      >
-        <div class="toast-content">
-          <span class="toast-title">{{ t.titulo }}</span>
-          <span class="toast-message">{{ t.mensaje }}</span>
-        </div>
-        <button type="button" class="toast-close" @click="cerrarToast(t.id)">×</button>
-      </div>
-    </div>
-
     <!-- TOPBAR -->
     <header class="topbar">
       <div class="topbar-left">
@@ -82,11 +93,11 @@ onMounted(async () => {
         <button
           type="button"
           class="btn-secondary"
-          :disabled="cargando"
-          @click="cargarSucursales"
+          :disabled="cargando || cargandoVencimientos"
+          @click="recargarConfiguracion"
           title="Recargar datos"
         >
-          <svg class="btn-icon" :class="{ 'spin-icon': cargando }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <svg class="btn-icon" :class="{ 'spin-icon': cargando || cargandoVencimientos }" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <polyline points="23 4 23 10 17 10"></polyline>
             <polyline points="1 20 1 14 7 14"></polyline>
             <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
@@ -95,7 +106,7 @@ onMounted(async () => {
         </button>
 
         <button
-          v-if="tabActivo === 'sucursales'"
+          v-if="tabActivo === 'sucursales' && esPropietario"
           type="button"
           class="btn-primary"
           @click="abrirModalCrear"
@@ -108,6 +119,18 @@ onMounted(async () => {
         </button>
       </div>
     </header>
+
+    <!-- BANNER SOLO LECTURA PARA SUPERVISOR -->
+    <div v-if="esSoloLectura" class="readonly-banner">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="readonly-icon">
+        <circle cx="12" cy="12" r="10"></circle>
+        <line x1="12" y1="16" x2="12" y2="12"></line>
+        <line x1="12" y1="8" x2="12.01" y2="8"></line>
+      </svg>
+      <span>
+        <strong>Modo Solo Lectura:</strong> Como Supervisor puedes consultar la configuración de sucursales y umbrales de vencimiento vigentes. Solo el Propietario tiene permisos de edición.
+      </span>
+    </div>
 
     <!-- PESTAÑAS / TABS -->
     <div class="tabs-container">
@@ -127,6 +150,20 @@ onMounted(async () => {
         </svg>
         <span>Gestión de Sucursales</span>
         <span class="tab-counter">{{ totalSucursales }}</span>
+      </button>
+
+      <button
+        type="button"
+        class="tab-btn"
+        :class="{ 'is-active': tabActivo === 'vencimientos' }"
+        @click="tabActivo = 'vencimientos'"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="tab-icon">
+          <circle cx="12" cy="12" r="10"></circle>
+          <polyline points="12 6 12 12 16 14"></polyline>
+        </svg>
+        <span>Alertas de Vencimiento</span>
+        <span class="tab-counter">{{ configVencimientos.length }}</span>
       </button>
 
       <button
@@ -246,11 +283,11 @@ onMounted(async () => {
                 <th>Usuarios</th>
                 <th>Fecha Registro</th>
                 <th>Estado</th>
-                <th class="th-actions">Acciones</th>
+                <th v-if="esPropietario" class="th-actions">Acciones</th>
               </tr>
             </thead>
             <tbody>
-              <tr v-for="suc in sucursalesFiltradas" :key="suc.sucursalId" :class="{ 'row-baja': suc.marcaBaja }">
+              <tr v-for="suc in sucursalesPaginadas" :key="suc.sucursalId" :class="{ 'row-baja': suc.marcaBaja }">
                 <td class="cell-id">#{{ suc.sucursalId }}</td>
                 <td>
                   <span class="code-badge">{{ suc.codigoInterno }}</span>
@@ -272,7 +309,7 @@ onMounted(async () => {
                   <span v-if="suc.marcaBaja" class="status-badge baja">Baja Lógica</span>
                   <span v-else class="status-badge activa">Activa</span>
                 </td>
-                <td class="td-actions">
+                <td v-if="esPropietario" class="td-actions">
                   <button
                     type="button"
                     class="action-btn"
@@ -302,10 +339,142 @@ onMounted(async () => {
             </tbody>
           </table>
         </div>
+
+        <TablePagination
+          v-if="!cargando && sucursalesFiltradas.length > 0"
+          v-model:paginaActual="paginaSucursales"
+          v-model:tamanioPagina="tamanioSucursales"
+          :totalRegistros="totalSucursalesPag"
+        />
       </section>
     </div>
 
-    <!-- CONTENIDO TAB 2: AJUSTES GENERALES (PLACEHOLDER) -->
+    <!-- CONTENIDO TAB 2: ALERTAS DE VENCIMIENTO (GRUPO 11) -->
+    <div v-else-if="tabActivo === 'vencimientos'">
+      <section class="kpi-grid">
+        <div class="kpi-card">
+          <span class="kpi-label">Categorías Configuradas</span>
+          <div class="kpi-value-row">
+            <span class="kpi-value">{{ configVencimientos.length }}</span>
+            <span class="kpi-badge info">Grupo 2 / 11</span>
+          </div>
+          <span class="kpi-desc">Categorías activas con umbral de aviso</span>
+        </div>
+
+        <div class="kpi-card">
+          <span class="kpi-label">Lotes en Ventana de Alerta</span>
+          <div class="kpi-value-row">
+            <span class="kpi-value">{{ totalLotesEnAlertaVencimiento }}</span>
+            <span class="kpi-badge" :class="totalLotesEnAlertaVencimiento > 0 ? 'neutral' : 'success'">
+              Monitoreo en Vivo
+            </span>
+          </div>
+          <span class="kpi-desc">Lotes vencidos o dentro del umbral configurado</span>
+        </div>
+      </section>
+
+      <!-- Ajuste Global (Solo Propietario) -->
+      <section v-if="esPropietario" class="venc-global-card">
+        <div class="venc-global-info">
+          <h3>Umbral Global de Anticipación</h3>
+          <p>
+            Aplica el mismo número de días (1 a 365) a todas las categorías activas y sincroniza el centro de alertas e inventario.
+          </p>
+        </div>
+        <form class="venc-global-form" @submit.prevent="aplicarVencimientoGlobal">
+          <div class="venc-input-group">
+            <input
+              v-model.number="diasGlobalInput"
+              type="number"
+              min="1"
+              max="365"
+              class="form-input venc-days-input"
+              required
+            />
+            <span class="venc-unit">días</span>
+          </div>
+          <button
+            type="submit"
+            class="btn-primary"
+            :disabled="guardandoVencimientoGlobal"
+          >
+            <span v-if="guardandoVencimientoGlobal" class="spinner"></span>
+            <span v-else>Aplicar a Todas las Categorías</span>
+          </button>
+        </form>
+      </section>
+
+      <!-- Tabla por Categoría -->
+      <section class="table-container">
+        <div v-if="cargandoVencimientos" class="loading-state">
+          <div class="spinner-large"></div>
+          <p>Cargando configuración de vencimientos...</p>
+        </div>
+
+        <div v-else-if="configVencimientos.length === 0" class="empty-state">
+          <h3>Sin categorías registradas</h3>
+          <p>No se encontraron categorías activas en Conceptos (Grupo 2).</p>
+        </div>
+
+        <div v-else class="table-responsive">
+          <table class="data-table">
+            <thead>
+              <tr>
+                <th class="th-id">ID</th>
+                <th>Categoría de Producto</th>
+                <th>Anticipación de Alerta (Días)</th>
+                <th>Lotes Afectados Actualmente</th>
+                <th v-if="esPropietario" class="th-actions">Acción</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="cat in vencimientosPaginados" :key="cat.categoriaId">
+                <td class="cell-id">#{{ cat.categoriaId }}</td>
+                <td class="cell-bold">{{ cat.nombreCategoria }}</td>
+                <td>
+                  <div v-if="esPropietario" class="venc-input-group">
+                    <input
+                      v-model.number="diasDraftPorCategoria[cat.categoriaId]"
+                      type="number"
+                      min="1"
+                      max="365"
+                      class="form-input venc-days-input"
+                    />
+                    <span class="venc-unit">días</span>
+                  </div>
+                  <span v-else class="code-badge">{{ cat.diasAnticipacion }} días</span>
+                </td>
+                <td>
+                  <span class="status-badge" :class="cat.lotesAfectados > 0 ? 'baja' : 'activa'">
+                    {{ cat.lotesAfectados }} {{ cat.lotesAfectados === 1 ? 'lote afectado' : 'lotes afectados' }}
+                  </span>
+                </td>
+                <td v-if="esPropietario" class="td-actions">
+                  <button
+                    type="button"
+                    class="btn-secondary"
+                    style="padding: 0.4rem 0.85rem; font-size: 0.8rem;"
+                    :disabled="guardandoCategoriaId === cat.categoriaId"
+                    @click="guardarVencimientoCategoria(cat)"
+                  >
+                    {{ guardandoCategoriaId === cat.categoriaId ? 'Guardando...' : 'Guardar' }}
+                  </button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <TablePagination
+          v-if="!cargandoVencimientos && configVencimientos.length > 0"
+          v-model:paginaActual="paginaVencimientos"
+          v-model:tamanioPagina="tamanioVencimientos"
+          :totalRegistros="totalVencimientosPag"
+        />
+      </section>
+    </div>
+
+    <!-- CONTENIDO TAB 3: AJUSTES GENERALES (PLACEHOLDER) -->
     <div v-else-if="tabActivo === 'general'">
       <div class="general-card">
         <div class="general-header">

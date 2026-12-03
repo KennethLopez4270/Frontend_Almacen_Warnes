@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
 import ConceptoBadge from '@/components/common/ConceptoBadge.vue'
 import {
   router,
@@ -7,6 +7,7 @@ import {
   modoVista,
   cargandoEstadoInicial,
   cuentaBloqueada,
+  intentosRestantesLogin,
   formLogin,
   mostrarPassword,
   cargando,
@@ -16,7 +17,10 @@ import {
   mensajeRecuperacion,
   formSetup,
   cargandoSetup,
+  mostrarClaveSecretaSetup,
   mostrarPasswordSetup,
+  mostrarConfirmarPasswordSetup,
+  evalPasswordSetup,
   mensajeError,
   mensajeExito,
   verificarEstadoInicial,
@@ -38,6 +42,15 @@ onMounted(async () => {
   verificarMensajeBloqueoEnUrl()
   await verificarEstadoInicial()
 })
+
+watch(
+  () => authStore.isAuthenticated,
+  async (autenticado) => {
+    if (autenticado) {
+      await redirigirSegunRol()
+    }
+  }
+)
 </script>
 
 <template>
@@ -71,9 +84,14 @@ onMounted(async () => {
         <div v-if="authStore.isAuthenticated" class="authenticated-box" style="padding: 2.5rem 1.5rem; text-align: center;">
           <div class="spinner-small" style="margin: 0 auto 1rem; border: 3px solid #e2e8f0; border-top-color: var(--erp-primary); width: 28px; height: 28px; border-radius: 50%; animation: spin 0.8s linear infinite;"></div>
           <p style="color: #64748b; font-size: 0.9rem; font-weight: 500;">Sesión activa detectada. Ingresando al sistema...</p>
-          <button type="button" class="btn-secondary mt-4" @click="redirigirSegunRol">
-            Continuar al sistema
-          </button>
+          <div style="display: flex; gap: 0.75rem; justify-content: center; margin-top: 1rem; flex-wrap: wrap;">
+            <button type="button" class="btn-secondary" @click="redirigirSegunRol">
+              Continuar al sistema
+            </button>
+            <button type="button" class="btn-secondary" @click="cerrarSesionActiva">
+              Cerrar sesión
+            </button>
+          </div>
         </div>
 
         <!-- 1.5 VERIFICANDO CONFIGURACION INICIAL -->
@@ -110,12 +128,28 @@ onMounted(async () => {
                 <input
                   id="setup-secret"
                   v-model="formSetup.claveSecreta"
-                  type="password"
+                  :type="mostrarClaveSecretaSetup ? 'text' : 'password'"
                   class="form-input"
                   placeholder="Ingrese la clave de instalación"
                   :disabled="cargandoSetup"
                   required
                 />
+                <button
+                  type="button"
+                  class="btn-toggle-password"
+                  :title="mostrarClaveSecretaSetup ? 'Ocultar clave' : 'Mostrar clave'"
+                  @click="mostrarClaveSecretaSetup = !mostrarClaveSecretaSetup"
+                  tabindex="-1"
+                >
+                  <svg v-if="!mostrarClaveSecretaSetup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                  <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                </button>
               </div>
             </div>
 
@@ -176,7 +210,7 @@ onMounted(async () => {
                   v-model="formSetup.password"
                   :type="mostrarPasswordSetup ? 'text' : 'password'"
                   class="form-input"
-                  placeholder="Mínimo 6 caracteres"
+                  placeholder="Mín. 8 caracteres, 1 mayúscula y 1 número"
                   :disabled="cargandoSetup"
                   required
                 />
@@ -196,19 +230,49 @@ onMounted(async () => {
                   </svg>
                 </button>
               </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem; font-size: 0.75rem;">
+                <span :style="{ color: evalPasswordSetup.tieneLongitudMinima ? '#16a34a' : '#64748b', fontWeight: evalPasswordSetup.tieneLongitudMinima ? 600 : 400 }">
+                  {{ evalPasswordSetup.tieneLongitudMinima ? '✓' : '•' }} Mín. 8 caracteres
+                </span>
+                <span :style="{ color: evalPasswordSetup.tieneMayuscula ? '#16a34a' : '#64748b', fontWeight: evalPasswordSetup.tieneMayuscula ? 600 : 400 }">
+                  {{ evalPasswordSetup.tieneMayuscula ? '✓' : '•' }} 1 letra mayúscula
+                </span>
+                <span :style="{ color: evalPasswordSetup.tieneNumero ? '#16a34a' : '#64748b', fontWeight: evalPasswordSetup.tieneNumero ? 600 : 400 }">
+                  {{ evalPasswordSetup.tieneNumero ? '✓' : '•' }} 1 número
+                </span>
+              </div>
             </div>
 
             <div class="form-group">
               <label for="setup-password-confirm" class="form-label">Confirmar Contraseña *</label>
-              <input
-                id="setup-password-confirm"
-                v-model="formSetup.confirmarPassword"
-                :type="mostrarPasswordSetup ? 'text' : 'password'"
-                class="form-input"
-                placeholder="Repita la contraseña"
-                :disabled="cargandoSetup"
-                required
-              />
+              <div class="input-icon-wrapper">
+                <input
+                  id="setup-password-confirm"
+                  v-model="formSetup.confirmarPassword"
+                  :type="mostrarConfirmarPasswordSetup ? 'text' : 'password'"
+                  class="form-input"
+                  style="padding-left: 0.9rem;"
+                  placeholder="Repita la contraseña"
+                  :disabled="cargandoSetup"
+                  required
+                />
+                <button
+                  type="button"
+                  class="btn-toggle-password"
+                  :title="mostrarConfirmarPasswordSetup ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                  @click="mostrarConfirmarPasswordSetup = !mostrarConfirmarPasswordSetup"
+                  tabindex="-1"
+                >
+                  <svg v-if="!mostrarConfirmarPasswordSetup" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                    <circle cx="12" cy="12" r="3"></circle>
+                  </svg>
+                  <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                    <line x1="1" y1="1" x2="23" y2="23"></line>
+                  </svg>
+                </button>
+              </div>
             </div>
 
             <button type="submit" class="btn-submit" :disabled="cargandoSetup">
@@ -233,6 +297,21 @@ onMounted(async () => {
             </svg>
             <div>
               <strong style="display: block; margin-bottom: 0.15rem;">Acceso Bloqueado</strong>
+              <span>{{ mensajeError }}</span>
+            </div>
+          </div>
+
+          <!-- Alert específico: Advertencia por intentos restantes -->
+          <div v-else-if="mensajeError && intentosRestantesLogin !== null" class="alert alert-warning" style="align-items: flex-start;">
+            <svg class="alert-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="margin-top: 0.1rem;">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+              <line x1="12" y1="9" x2="12" y2="13"></line>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+            <div>
+              <strong style="display: block; margin-bottom: 0.15rem;">
+                Advertencia de seguridad ({{ intentosRestantesLogin }} {{ intentosRestantesLogin === 1 ? 'intento restante' : 'intentos restantes' }})
+              </strong>
               <span>{{ mensajeError }}</span>
             </div>
           </div>

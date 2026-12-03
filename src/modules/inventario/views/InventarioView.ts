@@ -29,6 +29,7 @@ import {
 import { proveedorService } from '@/modules/proveedores/services/proveedorService'
 import { useUsuarioActivo } from '@/composables/useUsuarioActivo'
 import { useNotificacionesStore } from '@/stores/notificaciones'
+import { mostrarToast, type ToastTipo } from '@/components/common/useToast'
 
 // ====================================================================
 // 1. CONSTANTES Y TABLA PARAMETRICA CONCEPTOS (MAPEO 1:1 BD)
@@ -496,9 +497,9 @@ export async function onEstadoRegistroChange() {
   await recargarTodo()
 }
 
-// Umbral dinámico y configurable para alertas de vencimiento (por defecto 14 días / 2 semanas)
-export const diasUmbralVencimientoPreset = ref<number | 'custom'>(14)
-export const diasUmbralVencimiento = ref<number>(14)
+// Umbral dinámico para filtro visual de vencimientos en Inventario (por defecto 30 días / 1 mes)
+export const diasUmbralVencimientoPreset = ref<number | 'custom'>(30)
+export const diasUmbralVencimiento = ref<number>(30)
 
 export function onPresetVencimientoChange() {
   if (diasUmbralVencimientoPreset.value !== 'custom') {
@@ -506,26 +507,9 @@ export function onPresetVencimientoChange() {
   }
 }
 
-// Notificaciones Toast y Alertas
-export const toasts = ref<ToastNotificacion[]>([])
-export let toastCounter = 0
-
-export function agregarToast(titulo: string, mensaje: string, tipo: 'info' | 'success' | 'warning' | 'danger' = 'info') {
-  // Evitar duplicados idénticos en pantalla simultáneamente
-  const yaExiste = toasts.value.some((t) => t.titulo === titulo && t.mensaje === mensaje)
-  if (yaExiste) {
-    return
-  }
-
-  const id = ++toastCounter
-  toasts.value.push({ id, titulo, mensaje, tipo })
-  setTimeout(() => {
-    toasts.value = toasts.value.filter((t) => t.id !== id)
-  }, 4500)
-}
-
-export function removerToast(id: number) {
-  toasts.value = toasts.value.filter((t) => t.id !== id)
+// Notificaciones Toast (delegadas al ToastContainer global)
+export function agregarToast(titulo: string, mensaje: string, tipo: ToastTipo = 'info') {
+  mostrarToast(tipo, mensaje, titulo)
 }
 
 // Panel de notificaciones emergente
@@ -1673,7 +1657,7 @@ export async function asegurarDatosActivosModal(sucursalDestinoId?: number | nul
     const promises: Promise<any>[] = []
     const targetSucursalId = sucursalDestinoId != null
       ? sucursalDestinoId
-      : (rolActivo.value !== 3 ? (sucursalActivaId.value || 1) : (sucursalSeleccionadaId.value || 1))
+      : (sucursalActivaId.value || 1)
 
     if (catalogoActivo.value.length === 0) {
       promises.push(
@@ -1724,7 +1708,7 @@ export async function alCambiarSucursalRecepcion() {
 }
 
 export async function abrirModalRecepcion() {
-  const sucTarget = sucursalSeleccionadaId.value || sucursalActivaId.value || 1
+  const sucTarget = sucursalActivaId.value || 1
   await asegurarDatosActivosModal(sucTarget)
 
   ultimoCodigoBuscado = ''
@@ -1975,8 +1959,8 @@ export async function resetFiltros() {
   selectedEstadoProducto.value = ''
   filterProximosVencer.value = false
   filterEnOferta.value = false
-  diasUmbralVencimientoPreset.value = 14
-  diasUmbralVencimiento.value = 14
+  diasUmbralVencimientoPreset.value = 30
+  diasUmbralVencimiento.value = 30
   ordenStock.value = 'reciente'
   ordenCatalogo.value = 'reciente'
   if (selectedEstadoRegistro.value !== 'ACTIVOS') {
@@ -2208,7 +2192,7 @@ export async function guardarProveedorRapido() {
 
   guardandoProveedorRapido.value = true
   try {
-    const targetSucursalId = formRecepcion.sucursal_id || (rolActivo.value !== 3 ? (sucursalActivaId.value || 1) : (sucursalSeleccionadaId.value || 1))
+    const targetSucursalId = sucursalActivaId.value || formRecepcion.sucursal_id || 1
 
     const res = await proveedorService.registrarProveedor({
       nombreEmpresa: formProveedorRapido.nombreEmpresa.trim(),
@@ -2261,10 +2245,8 @@ export async function recargarTodo() {
   recargaEnProgreso = true
   cargando.value = true
   try {
-    // Control RBAC: Si el rol no es Propietario (rolActivo !== 3), fijar obligatoriamente la sucursal del usuario
-    if (rolActivo.value !== ROLES.PROPIETARIO) {
-      sucursalSeleccionadaId.value = sucursalActivaId.value || 1
-    }
+    // Fijar estrictamente la sucursal activa (sincronizada con el navbar para todos los roles)
+    sucursalSeleccionadaId.value = sucursalActivaId.value || 1
 
     // Cargar sucursales si aún no están en memoria
     if (listaSucursales.value.length === 0) {

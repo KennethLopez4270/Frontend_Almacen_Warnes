@@ -28,16 +28,6 @@ const routes: RouteRecordRaw[] = [
     component: () => import('@/modules/proveedores/views/ProveedoresView.vue'),
   },
   {
-    path: '/inventario/kardex',
-    name: 'Kardex',
-    component: () => import('@/modules/inventario/views/KardexView.vue'),
-  },
-  {
-    path: '/auditoria/sala-espera',
-    name: 'SalaEspera',
-    component: () => import('@/modules/inventario/views/SalaEsperaView.vue'),
-  },
-  {
     path: '/caja/arqueo',
     name: 'ArqueoCaja',
     component: () => import('@/modules/caja/views/ArqueoCajaView.vue'),
@@ -148,9 +138,13 @@ router.beforeEach((to, _from, next) => {
   }
 
   // 5. Restricción por Roles
-  // /admin (Usuarios y Configuración) es exclusivo del Propietario
+  // /admin/sesiones y /admin/configuracion accesibles para Propietario y Supervisor (configuración en solo lectura para Supervisor)
   if (to.path.startsWith('/admin')) {
-    if (!authStore.isPropietario) {
+    if (to.path === '/admin/sesiones' || to.path === '/admin/configuracion') {
+      if (!authStore.isPropietario && !authStore.isSupervisor) {
+        return next('/pos')
+      }
+    } else if (!authStore.isPropietario) {
       return next(authStore.isCajero ? '/pos' : '/inventario')
     }
   }

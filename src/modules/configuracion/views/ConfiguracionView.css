@@ -120,3 +120,74 @@
   color: var(--erp-text-secondary);
   text-transform: uppercase;
 }
+
+.readonly-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 0.75rem 1rem;
+  margin-bottom: 1rem;
+  background-color: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: var(--erp-radius-lg);
+  color: #1e40af;
+  font-size: var(--erp-font-sm);
+}
+
+.readonly-icon {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+}
+
+.venc-global-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 1rem;
+  background-color: var(--erp-bg-card);
+  border: 1px solid var(--erp-border-light);
+  border-radius: var(--erp-radius-xl);
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1.25rem;
+  box-shadow: var(--erp-shadow-sm);
+}
+
+.venc-global-info h3 {
+  font-size: var(--erp-font-md);
+  font-weight: 700;
+  color: var(--erp-text-main);
+  margin: 0 0 0.25rem 0;
+}
+
+.venc-global-info p {
+  font-size: var(--erp-font-sm);
+  color: var(--erp-text-muted);
+  margin: 0;
+}
+
+.venc-global-form {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.venc-input-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+}
+
+.venc-days-input {
+  width: 88px;
+  text-align: center;
+  font-weight: 600;
+}
+
+.venc-unit {
+  font-size: var(--erp-font-sm);
+  color: var(--erp-text-muted);
+  font-weight: 500;
+}

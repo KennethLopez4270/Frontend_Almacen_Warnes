@@ -1,4 +1,5 @@
 import { ref, reactive, computed } from 'vue'
+import { mostrarToast as agregarToast } from '@/components/common/useToast'
 import {
   ventaService,
   type ProductoPOS,
@@ -629,32 +630,6 @@ export function imprimirRecibo(reciboHtml?: string) {
     iframe.contentWindow?.focus()
     iframe.contentWindow?.print()
   }, 250)
-}
-
-// ====================================================================
-// TOASTS DE NOTIFICACIÓN
-// ====================================================================
-
-export interface ToastInfo {
-  id: number
-  tipo: 'success' | 'error' | 'info'
-  mensaje: string
-  titulo?: string
-}
-
-export const toasts = ref<ToastInfo[]>([])
-let _toastSeq = 0
-
-export function agregarToast(tipo: 'success' | 'error' | 'info', mensaje: string, titulo?: string) {
-  const id = ++_toastSeq
-  const tituloFinal =
-    titulo || (tipo === 'success' ? 'Éxito' : tipo === 'error' ? 'Error' : 'Información')
-  toasts.value.push({ id, tipo, mensaje, titulo: tituloFinal })
-  setTimeout(() => cerrarToast(id), 4000)
-}
-
-export function cerrarToast(id: number) {
-  toasts.value = toasts.value.filter((t) => t.id !== id)
 }
 
 // ====================================================================

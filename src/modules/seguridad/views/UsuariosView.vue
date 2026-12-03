@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { onMounted } from 'vue'
 import ConceptoBadge from '@/components/common/ConceptoBadge.vue'
+import TablePagination from '@/components/common/TablePagination.vue'
+import { usePagination } from '@/components/common/usePagination'
 import {
   cargando,
   usuarios,
@@ -12,8 +14,6 @@ import {
   selectedSucursal,
   selectedEstado,
   mostrarBajas,
-  toasts,
-  cerrarToast,
   cargarUsuarios,
   obtenerEstadoUsuario,
   esUsuarioActual,
@@ -23,7 +23,9 @@ import {
   totalSolicitudesRecuperacion,
   modalCrearVisible,
   formCrear,
+  evalPasswordCrear,
   cargandoCrear,
+  mostrarPasswordCrear,
   onRolChangeCrear,
   abrirModalCrear,
   guardarNuevoUsuario,
@@ -37,7 +39,10 @@ import {
   modalPasswordVisible,
   usuarioAPassword,
   formPassword,
+  evalPasswordReset,
   cargandoPassword,
+  mostrarNuevaPassword,
+  mostrarConfirmarPassword,
   abrirModalPassword,
   guardarNuevaPassword,
   modalBajaVisible,
@@ -51,11 +56,25 @@ import {
   cargandoEstado,
   abrirModalEstado,
   confirmarCambioEstado,
+  modalDashboardVisible,
+  supervisorDashboard,
+  estadoDashboardSupervisor,
+  cargandoEstadoDashboard,
+  resolviendoDashboard,
+  abrirModalDashboard,
+  cambiarAccesoDashboardSupervisor,
   formatearFecha,
   inicializarUsuarios,
   ROLES_USUARIO,
   ESTADOS_USUARIO,
 } from './UsuariosView'
+
+const {
+  paginaActual,
+  tamanioPagina,
+  totalRegistros,
+  itemsPaginados: usuariosPaginados,
+} = usePagination(usuariosFiltrados, 10)
 
 onMounted(async () => {
   await inicializarUsuarios()
@@ -64,22 +83,6 @@ onMounted(async () => {
 
 <template>
   <div class="user-wrapper">
-    <!-- TOASTS FLOTANTES -->
-    <div class="toast-container">
-      <div
-        v-for="t in toasts"
-        :key="t.id"
-        class="toast-item"
-        :class="`toast-${t.tipo}`"
-      >
-        <div class="toast-content">
-          <span class="toast-title">{{ t.titulo }}</span>
-          <span class="toast-message">{{ t.mensaje }}</span>
-        </div>
-        <button type="button" class="toast-close" @click="cerrarToast(t.id)">×</button>
-      </div>
-    </div>
-
     <!-- TOPBAR -->
     <header class="topbar">
       <div class="topbar-left">
@@ -270,7 +273,7 @@ onMounted(async () => {
           </thead>
           <tbody>
             <tr
-              v-for="u in usuariosFiltrados"
+              v-for="u in usuariosPaginados"
               :key="u.usuarioId"
               :class="{
                 'row-alert': obtenerEstadoUsuario(u.usuarioId) === ESTADOS_USUARIO.SOLICITA_RECUPERACION
@@ -371,6 +374,22 @@ onMounted(async () => {
                   </svg>
                 </button>
 
+                <!-- Botón: Gestionar Acceso al Dashboard (solo Supervisores) -->
+                <button
+                  v-if="u.rolId === ROLES_USUARIO.SUPERVISOR"
+                  type="button"
+                  class="action-btn"
+                  title="Gestionar acceso al Dashboard (Autorizar / Revocar)"
+                  @click="abrirModalDashboard(u)"
+                >
+                  <svg class="action-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="7" height="7"></rect>
+                    <rect x="14" y="3" width="7" height="7"></rect>
+                    <rect x="14" y="14" width="7" height="7"></rect>
+                    <rect x="3" y="14" width="7" height="7"></rect>
+                  </svg>
+                </button>
+
                 <!-- Botón: Baja Lógica (deshabilitado para el usuario en sesión) -->
                 <button
                   type="button"
@@ -389,6 +408,13 @@ onMounted(async () => {
           </tbody>
         </table>
       </div>
+
+      <TablePagination
+        v-if="!cargando && usuariosFiltrados.length > 0"
+        v-model:paginaActual="paginaActual"
+        v-model:tamanioPagina="tamanioPagina"
+        :totalRegistros="totalRegistros"
+      />
     </section>
 
     <!-- ====================================================================
@@ -463,14 +489,42 @@ onMounted(async () => {
 
           <div class="form-group">
             <label class="form-label">Contraseña Inicial *</label>
-            <input
-              v-model="formCrear.password"
-              type="password"
-              class="form-input"
-              placeholder="Mínimo 6 caracteres"
-              required
-            />
-            <span class="form-hint">Ingrese una contraseña segura de al menos 6 caracteres</span>
+            <div class="password-input-wrapper">
+              <input
+                v-model="formCrear.password"
+                :type="mostrarPasswordCrear ? 'text' : 'password'"
+                class="form-input"
+                placeholder="Mín. 8 caracteres, 1 mayúscula y 1 número"
+                required
+              />
+              <button
+                type="button"
+                class="btn-toggle-password"
+                :title="mostrarPasswordCrear ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                @click="mostrarPasswordCrear = !mostrarPasswordCrear"
+                tabindex="-1"
+              >
+                <svg v-if="!mostrarPasswordCrear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+                <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                  <line x1="1" y1="1" x2="23" y2="23"></line>
+                </svg>
+              </button>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem; font-size: 0.75rem;">
+              <span :style="{ color: evalPasswordCrear.tieneLongitudMinima ? '#16a34a' : '#64748b', fontWeight: evalPasswordCrear.tieneLongitudMinima ? 600 : 400 }">
+                {{ evalPasswordCrear.tieneLongitudMinima ? '✓' : '•' }} Mín. 8 caracteres
+              </span>
+              <span :style="{ color: evalPasswordCrear.tieneMayuscula ? '#16a34a' : '#64748b', fontWeight: evalPasswordCrear.tieneMayuscula ? 600 : 400 }">
+                {{ evalPasswordCrear.tieneMayuscula ? '✓' : '•' }} 1 letra mayúscula
+              </span>
+              <span :style="{ color: evalPasswordCrear.tieneNumero ? '#16a34a' : '#64748b', fontWeight: evalPasswordCrear.tieneNumero ? 600 : 400 }">
+                {{ evalPasswordCrear.tieneNumero ? '✓' : '•' }} 1 número
+              </span>
+            </div>
           </div>
 
           <div class="modal-footer">
@@ -584,24 +638,71 @@ onMounted(async () => {
 
           <div class="form-group">
             <label class="form-label">Nueva Contraseña *</label>
-            <input
-              v-model="formPassword.nuevaPassword"
-              type="password"
-              class="form-input"
-              placeholder="Ingrese la nueva clave"
-              required
-            />
+            <div class="password-input-wrapper">
+              <input
+                v-model="formPassword.nuevaPassword"
+                :type="mostrarNuevaPassword ? 'text' : 'password'"
+                class="form-input"
+                placeholder="Mín. 8 caracteres, 1 mayúscula y 1 número"
+                required
+              />
+              <button
+                type="button"
+                class="btn-toggle-password"
+                :title="mostrarNuevaPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                @click="mostrarNuevaPassword = !mostrarNuevaPassword"
+                tabindex="-1"
+              >
+                <svg v-if="!mostrarNuevaPassword" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+                <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                  <line x1="1" y1="1" x2="23" y2="23"></line>
+                </svg>
+              </button>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 0.75rem; margin-top: 0.35rem; font-size: 0.75rem;">
+              <span :style="{ color: evalPasswordReset.tieneLongitudMinima ? '#16a34a' : '#64748b', fontWeight: evalPasswordReset.tieneLongitudMinima ? 600 : 400 }">
+                {{ evalPasswordReset.tieneLongitudMinima ? '✓' : '•' }} Mín. 8 caracteres
+              </span>
+              <span :style="{ color: evalPasswordReset.tieneMayuscula ? '#16a34a' : '#64748b', fontWeight: evalPasswordReset.tieneMayuscula ? 600 : 400 }">
+                {{ evalPasswordReset.tieneMayuscula ? '✓' : '•' }} 1 letra mayúscula
+              </span>
+              <span :style="{ color: evalPasswordReset.tieneNumero ? '#16a34a' : '#64748b', fontWeight: evalPasswordReset.tieneNumero ? 600 : 400 }">
+                {{ evalPasswordReset.tieneNumero ? '✓' : '•' }} 1 número
+              </span>
+            </div>
           </div>
 
           <div class="form-group">
             <label class="form-label">Confirmar Contraseña *</label>
-            <input
-              v-model="formPassword.confirmarPassword"
-              type="password"
-              class="form-input"
-              placeholder="Repita la nueva clave"
-              required
-            />
+            <div class="password-input-wrapper">
+              <input
+                v-model="formPassword.confirmarPassword"
+                :type="mostrarConfirmarPassword ? 'text' : 'password'"
+                class="form-input"
+                placeholder="Repita la nueva clave"
+                required
+              />
+              <button
+                type="button"
+                class="btn-toggle-password"
+                :title="mostrarConfirmarPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                @click="mostrarConfirmarPassword = !mostrarConfirmarPassword"
+                tabindex="-1"
+              >
+                <svg v-if="!mostrarConfirmarPassword" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                  <circle cx="12" cy="12" r="3"></circle>
+                </svg>
+                <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"></path>
+                  <line x1="1" y1="1" x2="23" y2="23"></line>
+                </svg>
+              </button>
+            </div>
           </div>
 
           <div class="modal-footer">
@@ -708,6 +809,81 @@ onMounted(async () => {
           >
             <span v-if="cargandoEstado" class="spinner"></span>
             <span v-else>{{ nuevoEstadoObjetivo === ESTADOS_USUARIO.BLOQUEADO ? 'Sí, Bloquear Cuenta' : 'Sí, Desbloquear' }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 6. MODAL GESTIONAR ACCESO AL DASHBOARD (SUPERVISOR) -->
+    <div v-if="modalDashboardVisible" class="modal-overlay" @click.self="modalDashboardVisible = false">
+      <div class="modal-card modal-card-sm">
+        <div class="modal-header">
+          <h2 class="modal-title">Acceso al Dashboard</h2>
+          <button type="button" class="btn-close-modal" @click="modalDashboardVisible = false">×</button>
+        </div>
+
+        <div class="modal-body-confirm">
+          <p>
+            Supervisor: <strong>@{{ supervisorDashboard?.usuario }}</strong>
+            ({{ supervisorDashboard?.nombres }} {{ supervisorDashboard?.apellidos }})
+          </p>
+
+          <div v-if="cargandoEstadoDashboard" style="margin: 1rem 0; color: #64748b; font-size: 0.85rem;">
+            Consultando permiso actual...
+          </div>
+          <div v-else style="margin: 0.85rem 0;">
+            <span style="font-size: 0.82rem; color: #475569; margin-right: 0.5rem;">Estado actual:</span>
+            <span
+              class="kpi-badge"
+              :class="{
+                success: estadoDashboardSupervisor === 'APROBADO',
+                warning: estadoDashboardSupervisor === 'PENDIENTE',
+                danger: estadoDashboardSupervisor === 'RECHAZADO',
+                info: estadoDashboardSupervisor === 'NINGUNO',
+              }"
+            >
+              {{ estadoDashboardSupervisor }}
+            </span>
+          </div>
+
+          <p class="confirm-note">
+            <template v-if="estadoDashboardSupervisor === 'APROBADO'">
+              Si revocas este acceso, el supervisor ya no podrá ver el Dashboard y deberá enviar una nueva solicitud si vuelve a necesitarlo.
+            </template>
+            <template v-else>
+              Puedes autorizar directamente el acceso al Dashboard Ejecutivo para este supervisor.
+            </template>
+          </p>
+        </div>
+
+        <div class="modal-footer">
+          <button
+            type="button"
+            class="btn-secondary"
+            @click="modalDashboardVisible = false"
+            :disabled="resolviendoDashboard"
+          >
+            Cerrar
+          </button>
+          <button
+            v-if="!cargandoEstadoDashboard && estadoDashboardSupervisor === 'APROBADO'"
+            type="button"
+            class="btn-danger"
+            :disabled="resolviendoDashboard"
+            @click="cambiarAccesoDashboardSupervisor(false)"
+          >
+            <span v-if="resolviendoDashboard" class="spinner"></span>
+            <span v-else>Revocar Acceso</span>
+          </button>
+          <button
+            v-else-if="!cargandoEstadoDashboard"
+            type="button"
+            class="btn-primary"
+            :disabled="resolviendoDashboard"
+            @click="cambiarAccesoDashboardSupervisor(true)"
+          >
+            <span v-if="resolviendoDashboard" class="spinner"></span>
+            <span v-else>Autorizar Acceso</span>
           </button>
         </div>
       </div>

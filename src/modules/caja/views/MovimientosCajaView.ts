@@ -1,5 +1,6 @@
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { useAuthStore } from '@/stores/auth'
+import { toast } from '@/components/common/useToast'
 import {
   cajaService,
   type MovimientoDTO,
@@ -7,7 +8,6 @@ import {
   type ModificarMovimientoDTO,
   type FiltrosMovimientos,
 } from '../services/cajaService'
-import { sucursalService, type SucursalDTO } from '@/modules/configuracion/services/sucursalService'
 
 export function useMovimientosCaja() {
   const authStore = useAuthStore()
@@ -19,13 +19,11 @@ export function useMovimientosCaja() {
   const mensajeExito = ref<string | null>(null)
 
   const movimientos = ref<MovimientoDTO[]>([])
-  const sucursales = ref<SucursalDTO[]>([])
   const selectedMovimientoIds = ref<number[]>([])
 
   // Filtros reactivos
   const filtroTipo = ref<number | ''>('')
   const filtroEstado = ref<'' | 'PENDIENTES' | 'CONSOLIDADOS'>('')
-  const filtroSucursal = ref<number | ''>('')
   const filtroFechaDesde = ref<string>('')
   const filtroFechaHasta = ref<string>('')
 
@@ -73,16 +71,6 @@ export function useMovimientosCaja() {
     { id: 5, label: 'Otro' },
   ]
 
-  async function cargarSucursales() {
-    if (authStore.isPropietario) {
-      try {
-        sucursales.value = await sucursalService.listar(false)
-      } catch (err) {
-        console.warn('No se pudieron cargar sucursales:', err)
-      }
-    }
-  }
-
   async function cargarMovimientos() {
     cargando.value = true
     error.value = null
@@ -90,7 +78,8 @@ export function useMovimientosCaja() {
       const filtros: FiltrosMovimientos = {
         tipoMovimiento: filtroTipo.value !== '' ? Number(filtroTipo.value) : undefined,
         estado: filtroEstado.value || undefined,
-        sucursalId: filtroSucursal.value !== '' ? Number(filtroSucursal.value) : undefined,
+        sucursalId: authStore.sucursalId || undefined,
+        usuarioId: authStore.isCajero ? (authStore.usuarioId || undefined) : undefined,
         fechaDesde: filtroFechaDesde.value || undefined,
         fechaHasta: filtroFechaHasta.value || undefined,
       }
@@ -106,7 +95,6 @@ export function useMovimientosCaja() {
   function limpiarFiltros() {
     filtroTipo.value = ''
     filtroEstado.value = ''
-    filtroSucursal.value = ''
     filtroFechaDesde.value = ''
     filtroFechaHasta.value = ''
     selectedMovimientoIds.value = []
@@ -167,11 +155,15 @@ export function useMovimientosCaja() {
         consolidarDirecto: !authStore.isCajero ? Boolean(formCrear.consolidarDirecto) : false,
       })
       modalCrearVisible.value = false
-      mensajeExito.value = res.mensaje || 'Movimiento registrado con éxito.'
+      const msgOk = res.mensaje || 'Movimiento registrado con éxito.'
+      mensajeExito.value = msgOk
+      toast.success(msgOk)
       setTimeout(() => (mensajeExito.value = null), 4000)
       cargarMovimientos()
     } catch (err: any) {
-      error.value = err.userMessage || 'Error al guardar el movimiento.'
+      const msgErr = err.userMessage || 'Error al guardar el movimiento.'
+      error.value = msgErr
+      toast.error(msgErr)
     } finally {
       guardando.value = false
     }
@@ -184,13 +176,17 @@ export function useMovimientosCaja() {
     try {
       const res = await cajaService.consolidarMovimientos(ids)
       const reportesTexto = (res.reporteIds || []).map(id => `R-${id}`).join(', ')
-      mensajeExito.value = reportesTexto
+      const msgOk = reportesTexto
         ? `Movimientos consolidados en Libro Mayor (${reportesTexto}).`
         : (res.mensaje || 'Movimientos consolidados correctamente.')
+      mensajeExito.value = msgOk
+      toast.success(msgOk, 'Consolidación Exitosa')
       setTimeout(() => (mensajeExito.value = null), 5000)
       await cargarMovimientos()
     } catch (err: any) {
-      error.value = err.userMessage || 'Error al consolidar los movimientos.'
+      const msgErr = err.userMessage || 'Error al consolidar los movimientos.'
+      error.value = msgErr
+      toast.error(msgErr)
     } finally {
       consolidando.value = false
     }
@@ -245,10 +241,13 @@ export function useMovimientosCaja() {
       })
       modalEditarVisible.value = false
       mensajeExito.value = 'Movimiento modificado correctamente.'
+      toast.success('Movimiento modificado correctamente.')
       setTimeout(() => (mensajeExito.value = null), 4000)
       cargarMovimientos()
     } catch (err: any) {
-      error.value = err.userMessage || 'Error al modificar el movimiento.'
+      const msgErr = err.userMessage || 'Error al modificar el movimiento.'
+      error.value = msgErr
+      toast.error(msgErr)
     } finally {
       guardando.value = false
     }
@@ -269,10 +268,13 @@ export function useMovimientosCaja() {
       await cajaService.eliminarMovimiento(movimientoSeleccionado.value.movimientoId)
       modalEliminarVisible.value = false
       mensajeExito.value = 'Movimiento dado de baja correctamente.'
+      toast.success('Movimiento dado de baja correctamente.')
       setTimeout(() => (mensajeExito.value = null), 4000)
       cargarMovimientos()
     } catch (err: any) {
-      error.value = err.userMessage || 'Error al eliminar el movimiento.'
+      const msgErr = err.userMessage || 'Error al eliminar el movimiento.'
+      error.value = msgErr
+      toast.error(msgErr)
     } finally {
       guardando.value = false
     }
@@ -296,9 +298,17 @@ export function useMovimientosCaja() {
   }
 
   onMounted(() => {
-    cargarSucursales()
     cargarMovimientos()
   })
+
+  watch(
+    () => authStore.sucursalId,
+    (nuevaSuc, anteriorSuc) => {
+      if (nuevaSuc && nuevaSuc !== anteriorSuc) {
+        cargarMovimientos()
+      }
+    }
+  )
 
   return {
     authStore,
@@ -312,10 +322,8 @@ export function useMovimientosCaja() {
     movimientosPorConsolidar,
     selectedMovimientoIds,
     todosSeleccionados,
-    sucursales,
     filtroTipo,
     filtroEstado,
-    filtroSucursal,
     filtroFechaDesde,
     filtroFechaHasta,
     modalCrearVisible,

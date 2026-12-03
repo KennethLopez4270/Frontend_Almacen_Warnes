@@ -89,7 +89,7 @@ export function normalizarDireccion(
   tipoNotificacion?: number | null
 ): string {
   // 1. Mapeo estricto según Tipo de Notificación oficial (Grupo 10 de Conceptos)
-  if (tipoNotificacion === 1 || tipoNotificacion === 2) {
+  if (tipoNotificacion === 1 || tipoNotificacion === 2 || tipoNotificacion === 9 || tipoNotificacion === 10) {
     return '/inventario'
   }
   if (tipoNotificacion === 3 || tipoNotificacion === 4) {
@@ -98,8 +98,14 @@ export function normalizarDireccion(
   if (tipoNotificacion === 5 || tipoNotificacion === 6) {
     return '/dashboard'
   }
-  if (tipoNotificacion === 7 || tipoNotificacion === 8) {
+  if (tipoNotificacion === 7 || tipoNotificacion === 8 || tipoNotificacion === 13) {
     return '/admin/usuarios'
+  }
+  if (tipoNotificacion === 11) {
+    return '/admin/sesiones'
+  }
+  if (tipoNotificacion === 12) {
+    return '/caja/libro-mayor'
   }
 
   // 2. Si no viene tipo explícito, sanear la cadena recibida
@@ -135,8 +141,12 @@ export function obtenerSeccionNotificacion(
   if (
     tipoNotificacion === 1 ||
     tipoNotificacion === 2 ||
+    tipoNotificacion === 9 ||
+    tipoNotificacion === 10 ||
     tipoAlerta === 'STOCK_AGOTADO' ||
-    tipoAlerta === 'STOCK_BAJO'
+    tipoAlerta === 'STOCK_BAJO' ||
+    tipoAlerta === 'LOTE_PROXIMO_VENCER' ||
+    tipoAlerta === 'LOTE_VENCIDO'
   ) {
     return { id: 'stock', label: 'Inventario y Stock', chipClass: 'seccion-stock' }
   }
@@ -160,12 +170,23 @@ export function obtenerSeccionNotificacion(
   }
 
   if (
+    tipoNotificacion === 12 ||
+    tipoAlerta === 'DIFERENCIA_ARQUEO'
+  ) {
+    return { id: 'caja', label: 'Control de Caja', chipClass: 'seccion-caja' }
+  }
+
+  if (
     tipoNotificacion === 7 ||
     tipoNotificacion === 8 ||
+    tipoNotificacion === 11 ||
+    tipoNotificacion === 13 ||
     tipoAlerta === 'RECUPERACION_PASSWORD' ||
-    tipoAlerta === 'USUARIO_BLOQUEADO'
+    tipoAlerta === 'USUARIO_BLOQUEADO' ||
+    tipoAlerta === 'TURNO_EXTENDIDO' ||
+    tipoAlerta === 'INTENTOS_FALLIDOS'
   ) {
-    return { id: 'seguridad', label: 'Seguridad y Usuarios', chipClass: 'seccion-seguridad' }
+    return { id: 'seguridad', label: 'Seguridad y Turnos', chipClass: 'seccion-seguridad' }
   }
 
   return { id: 'general', label: 'General', chipClass: 'seccion-general' }

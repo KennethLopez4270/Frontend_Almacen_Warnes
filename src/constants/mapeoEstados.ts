@@ -387,6 +387,11 @@ export const TIPOS_NOTIFICACION = {
   ACCESO_DASHBOARD_AUTORIZADO: 6,
   RECUPERACION_PASSWORD: 7,
   USUARIO_BLOQUEADO: 8,
+  LOTE_PROXIMO_VENCER: 9,
+  LOTE_VENCIDO: 10,
+  TURNO_EXTENDIDO: 11,
+  DIFERENCIA_ARQUEO: 12,
+  INTENTOS_FALLIDOS: 13,
 } as const
 
 export const MAPA_TIPOS_NOTIFICACION: Record<number, ConceptoItem> = {
@@ -461,6 +466,51 @@ export const MAPA_TIPOS_NOTIFICACION: Record<number, ConceptoItem> = {
     text: '#991B1B',
     border: '#FECACA',
     icon: 'lock'
+  },
+  [TIPOS_NOTIFICACION.LOTE_PROXIMO_VENCER]: {
+    id: 49,
+    codigo: 9,
+    label: 'Próximo a Vencer',
+    bg: '#FFFBEB',
+    text: '#B45309',
+    border: '#FDE68A',
+    icon: 'clock'
+  },
+  [TIPOS_NOTIFICACION.LOTE_VENCIDO]: {
+    id: 50,
+    codigo: 10,
+    label: 'Lote Vencido',
+    bg: '#FEF2F2',
+    text: '#991B1B',
+    border: '#FECACA',
+    icon: 'alert-octagon'
+  },
+  [TIPOS_NOTIFICACION.TURNO_EXTENDIDO]: {
+    id: 51,
+    codigo: 11,
+    label: 'Turno +10 Horas',
+    bg: '#FFF7ED',
+    text: '#C2410C',
+    border: '#FED7AA',
+    icon: 'clock'
+  },
+  [TIPOS_NOTIFICACION.DIFERENCIA_ARQUEO]: {
+    id: 52,
+    codigo: 12,
+    label: 'Diferencia en Arqueo',
+    bg: '#FEF3C7',
+    text: '#92400E',
+    border: '#FDE68A',
+    icon: 'alert-triangle'
+  },
+  [TIPOS_NOTIFICACION.INTENTOS_FALLIDOS]: {
+    id: 53,
+    codigo: 13,
+    label: 'Intentos Fallidos Login',
+    bg: '#FFF7ED',
+    text: '#EA580C',
+    border: '#FED7AA',
+    icon: 'shield'
   }
 }
 

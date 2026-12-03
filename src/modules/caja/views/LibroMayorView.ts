@@ -1,4 +1,4 @@
-import { ref, reactive, computed, onMounted } from 'vue'
+import { ref, reactive, computed, onMounted, watch } from 'vue'
 import { jsPDF } from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import * as XLSX from 'xlsx'
@@ -11,6 +11,7 @@ import {
 } from '../services/cajaService'
 import { sucursalService, type SucursalDTO } from '@/modules/configuracion/services/sucursalService'
 import { usuarioService, type UsuarioDTO } from '@/services/usuarioService'
+import { toast } from '@/components/common/useToast'
 
 export function useLibroMayor() {
   const authStore = useAuthStore()
@@ -26,6 +27,15 @@ export function useLibroMayor() {
   const esCajero = computed(() => authStore.rolId === 1)
   const esSupervisor = computed(() => authStore.rolId === 2)
   const esPropietario = computed(() => authStore.rolId === 3)
+
+  const usuariosSucursalActiva = computed(() => {
+    const sucId = authStore.sucursalId
+    if (!sucId) return listaUsuarios.value
+    return listaUsuarios.value.filter((u) => {
+      const uSuc = u.sucursalId ?? (u as any).sucursal_id
+      return uSuc === sucId || uSuc == null || uSuc === 0
+    })
+  })
 
   // ====================================================================
   // REPORTES HISTÓRICOS Y AUDITORÍA
@@ -100,7 +110,7 @@ export function useLibroMayor() {
   }
 
   function limpiarFiltrosReportes() {
-    filtrosReportes.sucursalId = esPropietario.value ? undefined : (authStore.sucursalId || undefined)
+    filtrosReportes.sucursalId = authStore.sucursalId || undefined
     filtrosReportes.periodo = undefined
     filtrosReportes.fechaDesde = ''
     filtrosReportes.fechaHasta = ''
@@ -245,9 +255,7 @@ export function useLibroMayor() {
   }
 
   function abrirModalGenerar() {
-    formGenerar.sucursalId = esPropietario.value
-      ? (authStore.sucursalId || (listaSucursales.value[0]?.sucursalId ?? 1))
-      : (authStore.sucursalId || 1)
+    formGenerar.sucursalId = authStore.sucursalId || 1
     seleccionarTipoPeriodo('Diario')
     errorGenerar.value = null
     modalGenerarVisible.value = true
@@ -285,7 +293,9 @@ export function useLibroMayor() {
       })
 
       modalGenerarVisible.value = false
-      mensajeExito.value = res.mensaje || `Reporte de período #${res.reporteId} generado exitosamente.`
+      const msgOk = res.mensaje || `Reporte de período #${res.reporteId} generado exitosamente.`
+      mensajeExito.value = msgOk
+      toast.success(msgOk, 'Reporte Generado')
       setTimeout(() => {
         mensajeExito.value = null
       }, 5000)
@@ -296,7 +306,9 @@ export function useLibroMayor() {
         await abrirModalDetalle(res.reporteId)
       }
     } catch (err: any) {
-      errorGenerar.value = err.userMessage || 'Error al generar el reporte de período.'
+      const msgErr = err.userMessage || 'Error al generar el reporte de período.'
+      errorGenerar.value = msgErr
+      toast.error(msgErr)
     } finally {
       generandoReporte.value = false
     }
@@ -397,7 +409,9 @@ export function useLibroMayor() {
     XLSX.utils.book_append_sheet(wb, ws, 'Reportes_Caja')
     const fileName = `Reportes_Caja_Warnes_${fechaParaArchivo()}.xlsx`
     XLSX.writeFile(wb, fileName)
-    mensajeExito.value = `Excel generado con éxito (${filasAExportar.length} reportes exportados).`
+    const msgExcel = `Excel generado con éxito (${filasAExportar.length} reportes exportados).`
+    mensajeExito.value = msgExcel
+    toast.success(msgExcel, 'Exportación Excel')
   }
 
   // ====================================================================
@@ -500,9 +514,12 @@ export function useLibroMayor() {
       })
 
       doc.save(`Reportes_Caja_Warnes_${fechaParaArchivo()}.pdf`)
-      mensajeExito.value = `Reporte PDF generado exitosamente (${filasAExportar.length} registros).`
+      const msgPdf = `Reporte PDF generado exitosamente (${filasAExportar.length} registros).`
+      mensajeExito.value = msgPdf
+      toast.success(msgPdf, 'Exportación PDF')
     } catch {
       errorGeneral.value = 'Ocurrió un error al generar el archivo PDF.'
+      toast.error('Ocurrió un error al generar el archivo PDF.')
     }
   }
 
@@ -640,9 +657,12 @@ export function useLibroMayor() {
       doc.text('Control y Arqueo Conforme', 133, ultY3 + 9)
 
       doc.save(`Acta_Arqueo_REP-${r.reporteId}.pdf`)
-      mensajeExito.value = `Acta de arqueo descargada en PDF (Reporte #REP-${r.reporteId}).`
+      const msgActa = `Acta de arqueo descargada en PDF (Reporte #REP-${r.reporteId}).`
+      mensajeExito.value = msgActa
+      toast.success(msgActa, 'Acta Descargada')
     } catch {
       errorGeneral.value = 'No se pudo generar el comprobante PDF del arqueo.'
+      toast.error('No se pudo generar el comprobante PDF del arqueo.')
     }
   }
 
@@ -736,9 +756,7 @@ export function useLibroMayor() {
       console.warn('No se pudieron cargar usuarios:', e)
     }
 
-    if (!esPropietario.value) {
-      filtrosReportes.sucursalId = authStore.sucursalId || undefined
-    }
+    filtrosReportes.sucursalId = authStore.sucursalId || undefined
     if (esCajero.value) {
       filtrosReportes.usuarioId = authStore.usuarioId || undefined
     }
@@ -746,10 +764,24 @@ export function useLibroMayor() {
     await cargarReportes()
   })
 
+  watch(
+    () => authStore.sucursalId,
+    async (nuevaSuc, anteriorSuc) => {
+      if (nuevaSuc && nuevaSuc !== anteriorSuc) {
+        filtrosReportes.sucursalId = nuevaSuc
+        if (!esCajero.value) {
+          filtrosReportes.usuarioId = undefined
+        }
+        await cargarReportes()
+      }
+    }
+  )
+
   return {
     authStore,
     listaSucursales,
     listaUsuarios,
+    usuariosSucursalActiva,
     mensajeExito,
     errorGeneral,
     esCajero,

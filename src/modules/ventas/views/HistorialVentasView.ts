@@ -1,6 +1,7 @@
 import { ref, computed } from 'vue'
 import { ventaService, type VentaResponse } from '../services/ventaService'
 import { useAuthStore } from '@/stores/auth'
+import { mostrarToast as agregarToast } from '@/components/common/useToast'
 
 // ====================================================================
 // AUTENTICACIÓN Y ESTADO GENERAL
@@ -14,8 +15,16 @@ export const ventas = ref<VentaResponse[]>([])
 // FILTROS
 // ====================================================================
 
-// Por defecto fecha actual (YYYY-MM-DD)
-const hoyStr: string = new Date().toISOString().split('T')[0] ?? ''
+// Por defecto fecha local actual (YYYY-MM-DD), evitando desfase UTC de toISOString()
+function obtenerFechaLocalHoy(): string {
+  const hoy = new Date()
+  const anio = hoy.getFullYear()
+  const mes = String(hoy.getMonth() + 1).padStart(2, '0')
+  const dia = String(hoy.getDate()).padStart(2, '0')
+  return `${anio}-${mes}-${dia}`
+}
+
+const hoyStr: string = obtenerFechaLocalHoy()
 export const fechaFiltro = ref<string>(hoyStr)
 export const metodoFiltro = ref<number | null>(null)
 export const estadoFiltro = ref<number | null>(null)
@@ -33,32 +42,6 @@ export const ventaSeleccionada = ref<VentaResponse | null>(null)
 export const modalAnularVisible = ref(false)
 export const ventaAAnular = ref<VentaResponse | null>(null)
 export const cargandoAnular = ref(false)
-
-// ====================================================================
-// TOASTS DE NOTIFICACIÓN
-// ====================================================================
-
-export interface ToastInfo {
-  id: number
-  tipo: 'success' | 'error' | 'info'
-  mensaje: string
-  titulo?: string
-}
-
-export const toasts = ref<ToastInfo[]>([])
-let toastSeq = 0
-
-export function agregarToast(tipo: 'success' | 'error' | 'info', mensaje: string, titulo?: string) {
-  const id = ++toastSeq
-  const tituloFinal =
-    titulo || (tipo === 'success' ? 'Operación Exitosa' : tipo === 'error' ? 'Error' : 'Información')
-  toasts.value.push({ id, tipo, mensaje, titulo: tituloFinal })
-  setTimeout(() => cerrarToast(id), 4000)
-}
-
-export function cerrarToast(id: number) {
-  toasts.value = toasts.value.filter((t) => t.id !== id)
-}
 
 // ====================================================================
 // CÓMPUTOS Y MÉTRICAS (KPIS)

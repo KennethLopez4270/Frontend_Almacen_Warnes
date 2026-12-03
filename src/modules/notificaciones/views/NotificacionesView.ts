@@ -5,6 +5,7 @@ import { useAuthStore } from '@/stores/auth'
 import { sucursalService, type SucursalDTO } from '@/modules/configuracion/services/sucursalService'
 import type { NotificacionItemDTO } from '@/services/notificacionesService'
 import { normalizarDireccion, obtenerSeccionNotificacion } from '@/config/api'
+import { toast } from '@/components/common/useToast'
 
 export function useNotificacionesView() {
   const router = useRouter()
@@ -19,7 +20,7 @@ export function useNotificacionesView() {
   const searchQuery = ref('')
   const filtroSeccion = ref<string>('TODAS')
   const filtroTipoNotificacion = ref<number | ''>('')
-  const filtroEstadoLectura = ref<'TODAS' | 'NO_LEIDAS' | 'LEIDAS'>('TODAS')
+  const filtroEstadoLectura = ref<'TODAS' | 'NO_LEIDAS' | 'LEIDAS'>('NO_LEIDAS')
   const filtroSeveridad = ref<string>('TODAS')
   const filtroSucursal = ref<string>('TODAS')
 
@@ -27,6 +28,10 @@ export function useNotificacionesView() {
   const resolviendoId = ref<number | null>(null)
   const marcandoTodas = ref(false)
   const idProcesandoLectura = ref<string | number | null>(null)
+  const idEliminando = ref<string | number | null>(null)
+  const eliminandoTodasLeidas = ref(false)
+  const confirmandoVaciarLeidas = ref(false)
+  const mensajeAccionError = ref('')
 
   // Cargar sucursales
   async function cargarSucursales() {
@@ -69,20 +74,16 @@ export function useNotificacionesView() {
 
   // Metricas KPI
   const kpiTotal = computed(() => {
-    return typeof notificacionesStore.totalGeneral === 'number'
-      ? notificacionesStore.totalGeneral
-      : listaCompleta.value.length
+    return listaCompleta.value.length
   })
 
   const kpiNoLeidas = computed(() => {
-    return typeof notificacionesStore.totalNoLeidas === 'number'
-      ? notificacionesStore.totalNoLeidas
-      : listaCompleta.value.filter((n) => !n.leido).length
+    return listaCompleta.value.filter((n) => !n.leido).length
   })
 
   const kpiCriticasAltas = computed(() => {
     return listaCompleta.value.filter(
-      (n) => n.severidad === 'CRITICA' || n.severidad === 'ALTA'
+      (n) => !n.leido && (n.severidad === 'CRITICA' || n.severidad === 'ALTA')
     ).length
   })
 
@@ -142,15 +143,21 @@ export function useNotificacionesView() {
       })
     }
 
-    return result
+    return [...result].sort((a, b) => {
+      const tA = a.fechaEvento ? new Date(a.fechaEvento).getTime() : 0
+      const tB = b.fechaEvento ? new Date(b.fechaEvento).getTime() : 0
+      return tB - tA
+    })
   })
 
   // Acciones
   async function recargar() {
+    mensajeAccionError.value = ''
     await notificacionesStore.cargarNotificaciones(true)
   }
 
   async function marcarLeida(idNotificacion: string | number) {
+    mensajeAccionError.value = ''
     idProcesandoLectura.value = idNotificacion
     try {
       await notificacionesStore.marcarLeido(idNotificacion)
@@ -160,11 +167,46 @@ export function useNotificacionesView() {
   }
 
   async function marcarTodasLeidas() {
+    mensajeAccionError.value = ''
     marcandoTodas.value = true
     try {
       await notificacionesStore.marcarTodasLeidas()
+      toast.success('Todas las alertas pendientes fueron marcadas como leídas.')
+    } catch (err: any) {
+      toast.error(err.userMessage || 'No se pudieron marcar todas como leídas.')
     } finally {
       marcandoTodas.value = false
+    }
+  }
+
+  async function eliminarNotificacion(idNotificacion: string | number) {
+    mensajeAccionError.value = ''
+    idEliminando.value = idNotificacion
+    try {
+      await notificacionesStore.eliminarNotificacion(idNotificacion)
+      toast.success('Notificación eliminada correctamente.')
+    } catch (err: any) {
+      const msgErr = err.userMessage || 'No se pudo eliminar la notificación.'
+      mensajeAccionError.value = msgErr
+      toast.error(msgErr)
+    } finally {
+      idEliminando.value = null
+    }
+  }
+
+  async function eliminarTodasLeidas() {
+    mensajeAccionError.value = ''
+    eliminandoTodasLeidas.value = true
+    try {
+      await notificacionesStore.eliminarTodasLeidas()
+      confirmandoVaciarLeidas.value = false
+      toast.success('Historial de notificaciones leídas eliminado.')
+    } catch (err: any) {
+      const msgErr = err.userMessage || 'No se pudieron eliminar las notificaciones leídas.'
+      mensajeAccionError.value = msgErr
+      toast.error(msgErr)
+    } finally {
+      eliminandoTodasLeidas.value = false
     }
   }
 
@@ -181,6 +223,13 @@ export function useNotificacionesView() {
     resolviendoId.value = supervisorId
     try {
       await notificacionesStore.resolverDashboard(supervisorId, autorizar)
+      toast.success(
+        autorizar
+          ? 'Acceso al Dashboard autorizado correctamente.'
+          : 'Solicitud de acceso al Dashboard rechazada.'
+      )
+    } catch (err: any) {
+      toast.error(err.userMessage || 'No se pudo resolver la solicitud del Dashboard.')
     } finally {
       resolviendoId.value = null
     }
@@ -219,9 +268,11 @@ export function useNotificacionesView() {
     searchQuery.value = ''
     filtroSeccion.value = 'TODAS'
     filtroTipoNotificacion.value = ''
-    filtroEstadoLectura.value = 'TODAS'
+    filtroEstadoLectura.value = 'NO_LEIDAS'
     filtroSeveridad.value = 'TODAS'
     filtroSucursal.value = 'TODAS'
+    confirmandoVaciarLeidas.value = false
+    mensajeAccionError.value = ''
   }
 
   return {
@@ -238,6 +289,10 @@ export function useNotificacionesView() {
     resolviendoId,
     marcandoTodas,
     idProcesandoLectura,
+    idEliminando,
+    eliminandoTodasLeidas,
+    confirmandoVaciarLeidas,
+    mensajeAccionError,
     listaCompleta,
     kpiTotal,
     kpiNoLeidas,
@@ -247,6 +302,8 @@ export function useNotificacionesView() {
     recargar,
     marcarLeida,
     marcarTodasLeidas,
+    eliminarNotificacion,
+    eliminarTodasLeidas,
     navegarAlerta,
     resolverDashboard,
     formatearFecha,

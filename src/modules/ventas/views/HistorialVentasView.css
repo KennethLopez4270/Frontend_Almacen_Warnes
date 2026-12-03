@@ -31,7 +31,26 @@
 }
 
 .ticket-detalles-box {
-  margin-bottom: 1.25rem;
+  margin-bottom: 0.25rem;
+}
+
+.ticket-detalles-table-wrap {
+  border: 1px solid var(--erp-border-light);
+  border-radius: var(--erp-radius-lg);
+  overflow-x: auto;
+}
+
+.ticket-detalles-table th {
+  padding: 0.65rem 0.9rem !important;
+}
+
+.ticket-detalles-table td {
+  padding: 0.7rem 0.9rem !important;
+}
+
+.ticket-item-meta {
+  font-size: 0.75rem;
+  margin-top: 0.15rem;
 }
 
 .section-title {

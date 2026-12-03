@@ -38,6 +38,8 @@ apiSeguridad.interceptors.response.use(
       } else if (typeof data === 'string' && data.trim()) {
         cleanMessage = data
       }
+    } else if (error.code === 'ECONNABORTED') {
+      cleanMessage = 'Tiempo de espera agotado al comunicarse con el servidor.'
     } else if (error.request) {
       cleanMessage = `No se pudo conectar con el servidor (backend inalcanzable en ${URL_BASE}).`
     } else if (error.message) {
@@ -46,8 +48,13 @@ apiSeguridad.interceptors.response.use(
 
     ;(error as any).userMessage = cleanMessage
     ;(error as any).httpStatus = error.response?.status
-    if (error.response?.data && typeof error.response.data === 'object' && error.response.data.codigo) {
-      ;(error as any).errorCode = error.response.data.codigo
+    if (error.response?.data && typeof error.response.data === 'object') {
+      if (error.response.data.codigo) {
+        ;(error as any).errorCode = error.response.data.codigo
+      }
+      if (typeof error.response.data.intentosRestantes === 'number') {
+        ;(error as any).intentosRestantes = error.response.data.intentosRestantes
+      }
     }
     return Promise.reject(error)
   }
@@ -150,6 +157,48 @@ export interface PrimerAdminRegistroDTO {
   claveSecreta: string
 }
 
+export interface EvaluacionPassword {
+  tieneLongitudMinima: boolean
+  tieneMayuscula: boolean
+  tieneNumero: boolean
+  esValida: boolean
+  mensajeError: string
+}
+
+export function evaluarSeguridadPassword(password: string): EvaluacionPassword {
+  const pwd = password || ''
+  const tieneLongitudMinima = pwd.length >= 8
+  const tieneMayuscula = /[A-ZÁÉÍÓÚÑ]/.test(pwd)
+  const tieneNumero = /[0-9]/.test(pwd)
+  const esValida = tieneLongitudMinima && tieneMayuscula && tieneNumero
+
+  let mensajeError = ''
+  if (!esValida) {
+    const faltantes: string[] = []
+    if (!tieneLongitudMinima) faltantes.push('mínimo 8 caracteres')
+    if (!tieneMayuscula) faltantes.push('al menos una mayúscula')
+    if (!tieneNumero) faltantes.push('al menos un número')
+    mensajeError = `La contraseña debe incluir: ${faltantes.join(', ')}.`
+  }
+
+  return {
+    tieneLongitudMinima,
+    tieneMayuscula,
+    tieneNumero,
+    esValida,
+    mensajeError,
+  }
+}
+
+function assertPasswordSegura(password: string): void {
+  const evalPwd = evaluarSeguridadPassword(password)
+  if (!evalPwd.esValida) {
+    const err = new Error(evalPwd.mensajeError) as any
+    err.userMessage = evalPwd.mensajeError
+    throw err
+  }
+}
+
 // ====================================================================
 // SERVICIO DE SEGURIDAD Y USUARIOS
 // ====================================================================
@@ -169,11 +218,13 @@ export const seguridadService = {
   },
 
   async recuperarContrasena(datos: RecuperarContrasenaDTO): Promise<{ mensaje: string }> {
+    assertPasswordSegura(datos.nuevaPassword)
     const response = await apiSeguridad.post<{ mensaje: string }>('/auth/recuperar-contrasena', datos)
     return response.data
   },
 
   async cambiarContrasena(datos: CambiarContrasenaDTO): Promise<{ mensaje: string }> {
+    assertPasswordSegura(datos.nuevaPassword)
     const response = await apiSeguridad.post<{ mensaje: string }>('/auth/cambiar-contrasena', datos)
     return response.data
   },
@@ -186,6 +237,7 @@ export const seguridadService = {
   async registrarPrimerAdmin(
     datos: PrimerAdminRegistroDTO
   ): Promise<{ mensaje: string; usuarioId: number }> {
+    assertPasswordSegura(datos.password)
     const response = await apiSeguridad.post<{ mensaje: string; usuarioId: number }>(
       '/auth/registrar-primer-admin',
       datos
@@ -230,6 +282,7 @@ export const seguridadService = {
   async registrarUsuario(
     datos: UsuarioRegistroDTO
   ): Promise<{ mensaje: string; usuarioId: number }> {
+    assertPasswordSegura(datos.password)
     const response = await apiSeguridad.post<{ mensaje: string; usuarioId: number }>(
       '/usuarios',
       datos

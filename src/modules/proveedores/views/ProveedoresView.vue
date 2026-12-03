@@ -1,6 +1,8 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
 import ConceptoBadge from '@/components/common/ConceptoBadge.vue'
+import TablePagination from '@/components/common/TablePagination.vue'
+import { usePagination } from '@/components/common/usePagination'
 import {
   usuarioActivoId,
   rolActivo,
@@ -16,10 +18,6 @@ import {
   sucursalSeleccionadaId,
   sucursalActivaNombre,
   puedeGestionarProveedores,
-  toasts,
-  toastSeq,
-  agregarToast,
-  removerToast,
   extraerError,
   cargarKpis,
   cargarProveedores,
@@ -63,8 +61,36 @@ import {
   inicializarProveedores,
 } from './ProveedoresView'
 
+const {
+  paginaActual: paginaProveedores,
+  tamanioPagina: tamanioProveedores,
+  totalRegistros: totalProveedoresPag,
+  itemsPaginados: proveedoresPaginados,
+} = usePagination(listaProveedores, 10)
+
+const {
+  paginaActual: paginaCatalogoFicha,
+  tamanioPagina: tamanioCatalogoFicha,
+  totalRegistros: totalCatalogoFichaPag,
+  itemsPaginados: catalogoFichaPaginado,
+} = usePagination(catalogoProductos, 10)
+
+const {
+  paginaActual: paginaLotesFicha,
+  tamanioPagina: tamanioLotesFicha,
+  totalRegistros: totalLotesFichaPag,
+  itemsPaginados: lotesFichaPaginados,
+} = usePagination(historialLotes, 10)
+
 onMounted(async () => {
   await inicializarProveedores()
+})
+
+watch(sucursalActivaId, async (nuevaSuc, anteriorSuc) => {
+  if (nuevaSuc && nuevaSuc !== anteriorSuc) {
+    sucursalSeleccionadaId.value = nuevaSuc
+    await cambiarSucursal()
+  }
 })
 </script>
 
@@ -91,26 +117,8 @@ onMounted(async () => {
       </div>
 
       <div class="prov-topbar-right" style="display: flex; align-items: center; gap: 0.75rem;">
-        <!-- CONTROL MULTI-SUCURSAL (RBAC) -->
-        <div v-if="rolActivo === 3" class="prov-branch-selector-card">
-          <span class="prov-branch-label">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="prov-icon-xs" style="width: 14px; height: 14px;">
-              <path d="M3 21h18M3 7v14M21 7v14M6 7V3h12v4M9 11h2M13 11h2M9 15h2M13 15h2" />
-            </svg>
-            Sucursal:
-          </span>
-          <select
-            v-model="sucursalSeleccionadaId"
-            class="prov-branch-select"
-            @change="cambiarSucursal"
-          >
-            <option :value="null">Todas las sucursales</option>
-            <option v-for="s in listaSucursales" :key="s.sucursalId || s.sucursal_id" :value="s.sucursalId || s.sucursal_id">
-              {{ s.codigoInterno || s.codigo_interno || s.codigo }} - {{ s.ciudad || s.nombre }}
-            </option>
-          </select>
-        </div>
-        <div v-else class="prov-branch-badge-card" title="Sucursal fijada según perfil de usuario">
+        <!-- SUCURSAL ACTIVA (Sincronizada con el selector global del navbar) -->
+        <div class="prov-branch-badge-card" title="Sucursal de trabajo activa">
           <span class="prov-branch-label">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="prov-icon-xs" style="width: 14px; height: 14px;">
               <path d="M3 21h18M3 7v14M21 7v14M6 7V3h12v4M9 11h2M13 11h2M9 15h2M13 15h2" />
@@ -292,7 +300,7 @@ onMounted(async () => {
               </td>
             </tr>
 
-            <tr v-for="prov in listaProveedores" :key="prov.proveedorId" :class="{ 'prov-row-baja': prov.marcaBaja }">
+            <tr v-for="prov in proveedoresPaginados" :key="prov.proveedorId" :class="{ 'prov-row-baja': prov.marcaBaja }">
               <!-- Empresa -->
               <td>
                 <div class="prov-name-cell">
@@ -425,6 +433,13 @@ onMounted(async () => {
           </tbody>
         </table>
       </div>
+
+      <TablePagination
+        v-if="!cargando && listaProveedores.length > 0"
+        v-model:paginaActual="paginaProveedores"
+        v-model:tamanioPagina="tamanioProveedores"
+        :totalRegistros="totalProveedoresPag"
+      />
     </div>
 
     <!-- MODAL ABM: REGISTRAR / EDITAR DISTRIBUIDOR -->
@@ -452,21 +467,8 @@ onMounted(async () => {
         </div>
 
         <form class="prov-modal-body" @submit.prevent="guardarProveedor">
-          <!-- Selector de Sucursal (Propietario) o Badge Fijo (Supervisor) -->
-          <div v-if="rolActivo === 3" class="prov-form-group">
-            <div class="prov-label-row">
-              <label class="prov-form-label">Sucursal Asignada <span class="required">*</span></label>
-            </div>
-            <select v-model="formProveedor.sucursalId" class="prov-select" required>
-              <option v-for="s in listaSucursales" :key="s.sucursalId || (s as any).sucursal_id" :value="s.sucursalId || (s as any).sucursal_id">
-                {{ s.codigoInterno || (s as any).codigo_interno }} - {{ s.ciudad || (s as any).nombre }}
-              </option>
-            </select>
-            <span class="prov-text-muted-xs">
-              El distribuidor quedará registrado con logística y lotes independientes en esta sucursal.
-            </span>
-          </div>
-          <div v-else class="prov-form-group">
+          <!-- Sucursal Fijada a la Sucursal Activa -->
+          <div class="prov-form-group">
             <label class="prov-form-label">Sucursal Asignada:</label>
             <div style="display: flex; align-items: center; gap: 0.5rem; margin-top: 0.25rem;">
               <span class="prov-branch-tag">
@@ -776,7 +778,7 @@ onMounted(async () => {
                     </td>
                   </tr>
 
-                  <tr v-for="prod in catalogoProductos" :key="prod.productoId">
+                  <tr v-for="prod in catalogoFichaPaginado" :key="prod.productoId">
                     <td class="font-mono">
                       <div class="prov-name-cell">
                         <strong>{{ prod.codigoInterno }}</strong>
@@ -802,6 +804,12 @@ onMounted(async () => {
                 </tbody>
               </table>
             </div>
+            <TablePagination
+              v-if="!cargandoDetalles && catalogoProductos.length > 0"
+              v-model:paginaActual="paginaCatalogoFicha"
+              v-model:tamanioPagina="tamanioCatalogoFicha"
+              :totalRegistros="totalCatalogoFichaPag"
+            />
           </div>
 
           <!-- PESTAÑA 2: VERIFICACIÓN DE LOTES Y CADUCIDAD -->
@@ -875,7 +883,7 @@ onMounted(async () => {
                     </td>
                   </tr>
 
-                  <tr v-for="lote in historialLotes" :key="lote.loteId">
+                  <tr v-for="lote in lotesFichaPaginados" :key="lote.loteId">
                     <td>
                       <div class="prov-name-cell">
                         <span class="font-mono font-semibold">Lote #{{ lote.loteId }}</span>
@@ -915,48 +923,17 @@ onMounted(async () => {
                 </tbody>
               </table>
             </div>
+            <TablePagination
+              v-if="!cargandoDetalles && historialLotes.length > 0"
+              v-model:paginaActual="paginaLotesFicha"
+              v-model:tamanioPagina="tamanioLotesFicha"
+              :totalRegistros="totalLotesFichaPag"
+            />
           </div>
         </div>
 
         <div class="prov-modal-footer">
         </div>
-      </div>
-    </div>
-
-    <!-- CONTENEDOR TOAST FLOTANTE -->
-    <div class="prov-toast-container">
-      <div
-        v-for="toast in toasts"
-        :key="toast.id"
-        class="prov-toast"
-        :class="toast.tipo"
-      >
-        <div class="prov-toast-icon">
-          <!-- Icono SVG por tipo -->
-          <svg v-if="toast.tipo === 'success'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-          <svg v-else-if="toast.tipo === 'danger'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="15" y1="9" x2="9" y2="15" />
-            <line x1="9" y1="9" x2="15" y2="15" />
-          </svg>
-          <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="8" x2="12" y2="12" />
-            <line x1="12" y1="16" x2="12.01" y2="16" />
-          </svg>
-        </div>
-        <div class="prov-toast-content">
-          <strong>{{ toast.titulo }}</strong>
-          <p>{{ toast.mensaje }}</p>
-        </div>
-        <button type="button" class="prov-toast-close" @click="removerToast(toast.id)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
       </div>
     </div>
   </div>

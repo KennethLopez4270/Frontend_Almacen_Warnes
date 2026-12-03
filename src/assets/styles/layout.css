@@ -208,11 +208,12 @@
   position: fixed;
   bottom: 1.5rem;
   right: 1.5rem;
-  z-index: 2000;
+  z-index: 5000;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
-  max-width: 380px;
+  max-width: 390px;
+  pointer-events: none;
 }
 
 .inv-toast,
@@ -225,8 +226,9 @@
   border-radius: 8px;
   background-color: #ffffff;
   border: 1px solid #e2e8f0;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.14);
   border-left: 4px solid #cbd5e1;
+  pointer-events: auto;
 }
 
 .inv-toast.success,
@@ -241,7 +243,8 @@
 .inv-toast.error,
 .prov-toast.danger,
 .prov-toast.error,
-.toast-danger {
+.toast-danger,
+.toast-error {
   border-left-color: #dc2626;
 }
 

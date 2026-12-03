@@ -1,7 +1,9 @@
 <script setup lang="ts">
-import { onMounted } from 'vue'
+import { onMounted, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import ConceptoBadge from '@/components/common/ConceptoBadge.vue'
+import TablePagination from '@/components/common/TablePagination.vue'
+import { usePagination } from '@/components/common/usePagination'
 import {
   authStore,
   cargando,
@@ -27,15 +29,29 @@ import {
   abrirModalAnular,
   cerrarModalAnular,
   confirmarAnulacion,
-  toasts,
-  cerrarToast,
   formatearMoneda,
   formatearFechaHora,
 } from './HistorialVentasView'
 
+const {
+  paginaActual,
+  tamanioPagina,
+  totalRegistros,
+  itemsPaginados: ventasPaginadas,
+} = usePagination(ventasFiltradas, 10)
+
 onMounted(async () => {
   await cargarHistorial()
 })
+
+watch(
+  () => authStore.sucursalId,
+  async (nuevaSuc, anteriorSuc) => {
+    if (nuevaSuc && nuevaSuc !== anteriorSuc) {
+      await cargarHistorial()
+    }
+  }
+)
 </script>
 
 <template>
@@ -43,22 +59,6 @@ onMounted(async () => {
   <div id="recibo-termico-historial" style="display:none"></div>
 
   <div class="user-wrapper">
-    <!-- TOASTS DE NOTIFICACIÓN GLOBALES -->
-    <div class="toast-container">
-      <div
-        v-for="t in toasts"
-        :key="t.id"
-        class="toast-item"
-        :class="`toast-${t.tipo}`"
-      >
-        <div class="toast-content">
-          <span class="toast-title">{{ t.titulo }}</span>
-          <span class="toast-message">{{ t.mensaje }}</span>
-        </div>
-        <button type="button" class="toast-close" @click="cerrarToast(t.id)">×</button>
-      </div>
-    </div>
-
     <!-- TOPBAR / ENCABEZADO -->
     <header class="topbar">
       <div class="topbar-left">
@@ -176,7 +176,7 @@ onMounted(async () => {
             v-model="searchQuery"
             type="text"
             class="search-input"
-            placeholder="Buscar por # venta o cajero..."
+            :placeholder="authStore.isCajero ? 'Buscar por # venta...' : 'Buscar por # venta o cajero...'"
           />
         </div>
 
@@ -254,7 +254,7 @@ onMounted(async () => {
         </thead>
         <tbody>
           <tr
-            v-for="v in ventasFiltradas"
+            v-for="v in ventasPaginadas"
             :key="v.ventaId"
             :class="{ 'row-anulada': v.estado === 3 }"
           >
@@ -331,6 +331,13 @@ onMounted(async () => {
           </tr>
         </tbody>
       </table>
+
+      <TablePagination
+        v-if="!cargando && ventasFiltradas.length > 0"
+        v-model:paginaActual="paginaActual"
+        v-model:tamanioPagina="tamanioPagina"
+        :totalRegistros="totalRegistros"
+      />
     </div>
 
     <!-- ═══════════════════════════════════════════════════════════════
@@ -363,29 +370,34 @@ onMounted(async () => {
           <!-- Tabla de productos del detalle -->
           <div class="ticket-detalles-box">
             <h4 class="section-title">Productos Adquiridos</h4>
-            <table class="erp-table table-compact">
-              <thead>
-                <tr>
-                  <th>Ítem / Inventario</th>
-                  <th style="text-align: center;">Cant.</th>
-                  <th style="text-align: right;">P. Unit</th>
-                  <th style="text-align: right;">Subtotal</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr v-for="d in ventaSeleccionada.detalles" :key="d.inventarioId">
-                  <td>
-                    <strong>Producto #{{ d.productoId }}</strong>
-                    <div class="cell-muted">Lote Inv #{{ d.inventarioId }}</div>
-                  </td>
-                  <td style="text-align: center;">{{ d.cantidad }}</td>
-                  <td style="text-align: right;">{{ formatearMoneda(d.precioUnitario) }}</td>
-                  <td style="text-align: right;" class="font-bold">
-                    {{ formatearMoneda(Number(d.precioUnitario) * Number(d.cantidad)) }}
-                  </td>
-                </tr>
-              </tbody>
-            </table>
+            <div class="ticket-detalles-table-wrap">
+              <table class="data-table ticket-detalles-table">
+                <thead>
+                  <tr>
+                    <th>Producto / Lote</th>
+                    <th style="text-align: center; width: 70px;">Cant.</th>
+                    <th style="text-align: right; width: 105px;">P. Unit</th>
+                    <th style="text-align: right; width: 110px;">Subtotal</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr v-for="d in ventaSeleccionada.detalles" :key="`${d.inventarioId}-${d.productoId}`">
+                    <td>
+                      <div class="cell-bold">{{ d.nombreProducto || `Producto #${d.productoId}` }}</div>
+                      <div class="cell-muted ticket-item-meta">
+                        <span v-if="d.codigoInterno">{{ d.codigoInterno }} &bull; </span>
+                        <span>Cód. #{{ d.productoId }} &bull; Lote Inv #{{ d.inventarioId }}</span>
+                      </div>
+                    </td>
+                    <td style="text-align: center;">{{ d.cantidad }}</td>
+                    <td style="text-align: right;">{{ formatearMoneda(d.precioUnitario) }}</td>
+                    <td style="text-align: right;" class="font-bold">
+                      {{ formatearMoneda(d.subtotal ?? Number(d.precioUnitario) * Number(d.cantidad)) }}
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <!-- Resumen de montos -->

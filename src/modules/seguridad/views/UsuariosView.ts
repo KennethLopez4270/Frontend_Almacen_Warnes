@@ -8,6 +8,7 @@ import {
 } from '@/constants/mapeoEstados'
 import {
   seguridadService,
+  evaluarSeguridadPassword,
   type UsuarioListadoDTO,
   type UsuarioDTO,
   type UsuarioRegistroDTO,
@@ -17,6 +18,8 @@ import {
 import { sucursalService, type SucursalDTO } from '@/modules/configuracion/services/sucursalService'
 import { useAuthStore } from '@/stores/auth'
 import { useNotificacionesStore } from '@/stores/notificaciones'
+import { notificacionesService } from '@/services/notificacionesService'
+import { mostrarToast, type ToastTipo } from '@/components/common/useToast'
 
 export const authStore = useAuthStore()
 
@@ -37,33 +40,15 @@ export const selectedEstado = ref<number | ''>('')
 export const mostrarBajas = ref(false)
 
 // ====================================================================
-// 2. SISTEMA DE TOASTS
+// 2. SISTEMA DE TOASTS (DELEGADO AL COMPONENTE GLOBAL)
 // ====================================================================
-
-export interface ToastItem {
-  id: number
-  titulo: string
-  mensaje: string
-  tipo: 'success' | 'danger' | 'warning' | 'info'
-}
-
-export const toasts = ref<ToastItem[]>([])
-export let toastSeq = 0
 
 export function agregarToast(
   titulo: string,
   mensaje: string,
-  tipo: 'success' | 'danger' | 'warning' | 'info' = 'info'
+  tipo: ToastTipo = 'info'
 ) {
-  const id = ++toastSeq
-  toasts.value.push({ id, titulo, mensaje, tipo })
-  setTimeout(() => {
-    toasts.value = toasts.value.filter((t) => t.id !== id)
-  }, 4500)
-}
-
-export function cerrarToast(id: number) {
-  toasts.value = toasts.value.filter((t) => t.id !== id)
+  mostrarToast(tipo, mensaje, titulo)
 }
 
 export function extraerError(err: any): string {
@@ -173,6 +158,7 @@ export const formCrear = reactive<UsuarioRegistroDTO>({
   usuarioCreacion: authStore.usuarioId || 1,
 })
 export const cargandoCrear = ref(false)
+export const mostrarPasswordCrear = ref(false)
 
 export function onRolChangeCrear() {
   if (formCrear.rolId === ROLES_USUARIO.PROPIETARIO) {
@@ -201,13 +187,21 @@ export function abrirModalCrear() {
   formCrear.nombres = ''
   formCrear.apellidos = ''
   formCrear.password = ''
+  mostrarPasswordCrear.value = false
   formCrear.usuarioCreacion = authStore.usuarioId || 1
   modalCrearVisible.value = true
 }
 
+export const evalPasswordCrear = computed(() => evaluarSeguridadPassword(formCrear.password))
+
 export async function guardarNuevoUsuario() {
   if (!formCrear.usuario.trim() || !formCrear.nombres.trim() || !formCrear.password.trim()) {
     agregarToast('Campos Incompletos', 'Complete los campos obligatorios.', 'warning')
+    return
+  }
+
+  if (!evalPasswordCrear.value.esValida) {
+    agregarToast('Contraseña Débil', evalPasswordCrear.value.mensajeError, 'warning')
     return
   }
 
@@ -306,6 +300,8 @@ export const formPassword = reactive({
   confirmarPassword: '',
 })
 export const cargandoPassword = ref(false)
+export const mostrarNuevaPassword = ref(false)
+export const mostrarConfirmarPassword = ref(false)
 
 export function abrirModalPassword(u: UsuarioListadoDTO) {
   if (!authStore.isPropietario && authStore.rolId !== null) {
@@ -315,14 +311,24 @@ export function abrirModalPassword(u: UsuarioListadoDTO) {
   usuarioAPassword.value = u
   formPassword.nuevaPassword = ''
   formPassword.confirmarPassword = ''
+  mostrarNuevaPassword.value = false
+  mostrarConfirmarPassword.value = false
   modalPasswordVisible.value = true
 }
+
+export const evalPasswordReset = computed(() =>
+  evaluarSeguridadPassword(formPassword.nuevaPassword)
+)
 
 export async function guardarNuevaPassword() {
   if (!usuarioAPassword.value) return
 
   if (!formPassword.nuevaPassword.trim()) {
     agregarToast('Campo Requerido', 'Ingrese la nueva contraseña.', 'warning')
+    return
+  }
+  if (!evalPasswordReset.value.esValida) {
+    agregarToast('Contraseña Débil', evalPasswordReset.value.mensajeError, 'warning')
     return
   }
   if (formPassword.nuevaPassword !== formPassword.confirmarPassword) {
@@ -386,6 +392,64 @@ export const usuarioAEstado = ref<UsuarioListadoDTO | null>(null)
 export const nuevoEstadoObjetivo = ref<1 | 3>(3)
 export const cargandoEstado = ref(false)
 
+// ====================================================================
+// 8C. MODAL: GESTIONAR ACCESO AL DASHBOARD (SUPERVISORES)
+// ====================================================================
+
+export const modalDashboardVisible = ref(false)
+export const supervisorDashboard = ref<UsuarioListadoDTO | null>(null)
+export const estadoDashboardSupervisor = ref<string>('NINGUNO')
+export const cargandoEstadoDashboard = ref(false)
+export const resolviendoDashboard = ref(false)
+
+export async function abrirModalDashboard(u: UsuarioListadoDTO) {
+  if (!authStore.isPropietario && authStore.rolId !== null) {
+    agregarToast('Permiso Denegado', 'Solo el Propietario puede administrar accesos al Dashboard.', 'warning')
+    return
+  }
+  supervisorDashboard.value = u
+  estadoDashboardSupervisor.value = 'NINGUNO'
+  modalDashboardVisible.value = true
+  cargandoEstadoDashboard.value = true
+  try {
+    const res = await notificacionesService.consultarEstadoDashboard(u.usuarioId, authStore.usuarioId)
+    estadoDashboardSupervisor.value = res.estado || 'NINGUNO'
+  } catch (err: any) {
+    agregarToast('Error al Consultar Permiso', extraerError(err), 'danger')
+  } finally {
+    cargandoEstadoDashboard.value = false
+  }
+}
+
+export async function cambiarAccesoDashboardSupervisor(autorizar: boolean) {
+  if (!supervisorDashboard.value) return
+  resolviendoDashboard.value = true
+  try {
+    const res = await notificacionesService.resolverAccesoDashboard(
+      { supervisorId: supervisorDashboard.value.usuarioId, autorizar },
+      authStore.usuarioId
+    )
+    estadoDashboardSupervisor.value = res.estado || (autorizar ? 'APROBADO' : 'RECHAZADO')
+    agregarToast(
+      autorizar ? 'Acceso Autorizado' : 'Acceso Revocado',
+      res.mensaje ||
+        (autorizar
+          ? `Se concedió acceso al Dashboard a @${supervisorDashboard.value.usuario}.`
+          : `Se revocó el acceso al Dashboard de @${supervisorDashboard.value.usuario}.`),
+      autorizar ? 'success' : 'warning'
+    )
+    modalDashboardVisible.value = false
+    try {
+      const notifStore = useNotificacionesStore()
+      await notifStore.cargarNotificaciones(true)
+    } catch (_) {}
+  } catch (err: any) {
+    agregarToast('Error al Actualizar Acceso', extraerError(err), 'danger')
+  } finally {
+    resolviendoDashboard.value = false
+  }
+}
+
 export function abrirModalEstado(u: UsuarioListadoDTO, estadoObjetivo: 1 | 3) {
   if (!authStore.isPropietario && authStore.rolId !== null) {
     agregarToast('Permiso Denegado', 'Solo el Propietario puede bloquear o desbloquear usuarios.', 'warning')
@@ -431,13 +495,6 @@ export async function confirmarCambioEstado() {
     if (esBloqueo) {
       try {
         const notifStore = useNotificacionesStore()
-        await notifStore.crearNotificacion({
-          rolDestino: 3,
-          tipoNotificacion: 8,
-          tituloAlerta: 'Cuenta de Usuario Bloqueada',
-          mensajeAlerta: `La cuenta @${usuarioAEstado.value.usuario} fue bloqueada y no podrá iniciar sesión.`,
-          direccion: '/admin/usuarios',
-        })
         await notifStore.cargarNotificaciones(true)
       } catch (_) {}
     }
@@ -463,13 +520,6 @@ export async function confirmarBaja() {
     await cargarUsuarios()
     try {
       const notifStore = useNotificacionesStore()
-      await notifStore.crearNotificacion({
-        rolDestino: 3,
-        tipoNotificacion: 8,
-        tituloAlerta: 'Usuario Bloqueado en el Sistema',
-        mensajeAlerta: `El usuario @${usuarioABaja.value.usuario} fue dado de baja / bloqueado en el sistema.`,
-        direccion: '/admin/usuarios',
-      })
       await notifStore.cargarNotificaciones(true)
     } catch (_) {}
   } catch (err: any) {

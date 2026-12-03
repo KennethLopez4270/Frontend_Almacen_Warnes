@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { useClientesView } from './ClientesView'
+import TablePagination from '@/components/common/TablePagination.vue'
+import { usePagination } from '@/components/common/usePagination'
 
 const {
   cargando,
@@ -14,11 +16,9 @@ const {
   formCliente,
   modalBajaVisible,
   clienteParaBaja,
-  toasts,
   totalClientesActivos,
   totalClientesConCompras,
   totalClientesRecurrentes,
-  removerToast,
   onBusquedaInput,
   cargarClientes,
   abrirModalCrear,
@@ -30,28 +30,17 @@ const {
   ejecutarBaja,
   formatMonto,
 } = useClientesView()
+
+const {
+  paginaActual,
+  tamanioPagina,
+  totalRegistros,
+  itemsPaginados: clientesPaginados,
+} = usePagination(listaClientes, 10)
 </script>
 
 <template>
   <div class="user-wrapper">
-    <!-- ================================================================= -->
-    <!-- TOASTS FLOTANTES DEL SISTEMA                                      -->
-    <!-- ================================================================= -->
-    <div class="toast-container">
-      <div
-        v-for="t in toasts"
-        :key="t.id"
-        class="toast-item"
-        :class="`toast-${t.tipo}`"
-      >
-        <div class="toast-content">
-          <span class="toast-title">{{ t.titulo }}</span>
-          <span class="toast-message">{{ t.mensaje }}</span>
-        </div>
-        <button type="button" class="toast-close" @click="removerToast(t.id)">×</button>
-      </div>
-    </div>
-
     <!-- ================================================================= -->
     <!-- 1. TOPBAR DE NAVEGACIÓN Y ACCIONES                                -->
     <!-- ================================================================= -->
@@ -214,7 +203,7 @@ const {
           </thead>
           <tbody>
             <tr
-              v-for="cliente in listaClientes"
+              v-for="cliente in clientesPaginados"
               :key="cliente.clienteId"
               :class="{ 'row-baja': cliente.marcaBaja }"
             >
@@ -296,6 +285,13 @@ const {
           </tbody>
         </table>
       </div>
+
+      <TablePagination
+        v-if="!cargando && listaClientes.length > 0"
+        v-model:paginaActual="paginaActual"
+        v-model:tamanioPagina="tamanioPagina"
+        :totalRegistros="totalRegistros"
+      />
     </section>
 
     <!-- ================================================================= -->

@@ -15,6 +15,10 @@ const {
   resolviendoId,
   marcandoTodas,
   idProcesandoLectura,
+  idEliminando,
+  eliminandoTodasLeidas,
+  confirmandoVaciarLeidas,
+  mensajeAccionError,
   kpiTotal,
   kpiNoLeidas,
   kpiCriticasAltas,
@@ -23,6 +27,8 @@ const {
   recargar,
   marcarLeida,
   marcarTodasLeidas,
+  eliminarNotificacion,
+  eliminarTodasLeidas,
   navegarAlerta,
   resolverDashboard,
   formatearFecha,
@@ -97,7 +103,12 @@ const {
       </div>
 
       <!-- Alertas Sin Leer -->
-      <div class="kpi-card kpi-unread" :class="{ 'has-unread': kpiNoLeidas > 0 }">
+      <div
+        class="kpi-card kpi-unread kpi-clickable"
+        :class="{ 'has-unread': kpiNoLeidas > 0, 'kpi-active-tab': filtroEstadoLectura === 'NO_LEIDAS' }"
+        title="Ver sección Sin Leer"
+        @click="filtroEstadoLectura = 'NO_LEIDAS'"
+      >
         <div class="kpi-icon-box">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kpi-icon">
             <circle cx="12" cy="12" r="10"></circle>
@@ -127,7 +138,12 @@ const {
       </div>
 
       <!-- Atendidas / Leidas -->
-      <div class="kpi-card kpi-resolved">
+      <div
+        class="kpi-card kpi-resolved kpi-clickable"
+        :class="{ 'kpi-active-tab': filtroEstadoLectura === 'LEIDAS' }"
+        title="Ver sección Leídos"
+        @click="filtroEstadoLectura = 'LEIDAS'"
+      >
         <div class="kpi-icon-box">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="kpi-icon">
             <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path>
@@ -165,10 +181,11 @@ const {
           <label class="filter-label">Sección</label>
           <select v-model="filtroSeccion" class="filter-select">
             <option value="TODAS">Todas las secciones</option>
-            <option value="stock">Inventario (Stock)</option>
+            <option value="stock">Inventario (Stock y Lotes)</option>
             <option value="espera">Sala de Espera</option>
+            <option value="caja">Control de Caja / Arqueos</option>
             <option value="dashboard">Dashboard</option>
-            <option value="seguridad">Seguridad / Usuarios</option>
+            <option value="seguridad">Seguridad y Turnos</option>
           </select>
         </div>
 
@@ -185,16 +202,11 @@ const {
             <option :value="6">6 - Dashboard Autorizado</option>
             <option :value="7">7 - Recuperación Contraseña</option>
             <option :value="8">8 - Usuario Bloqueado</option>
-          </select>
-        </div>
-
-        <!-- Filtro Estado Lectura -->
-        <div class="filter-group">
-          <label class="filter-label">Estado</label>
-          <select v-model="filtroEstadoLectura" class="filter-select">
-            <option value="TODAS">Todas (Leídas y No Leídas)</option>
-            <option value="NO_LEIDAS">Solo No Leídas</option>
-            <option value="LEIDAS">Solo Leídas</option>
+            <option :value="9">9 - Lote Próximo a Vencer</option>
+            <option :value="10">10 - Lote Vencido</option>
+            <option :value="11">11 - Turno Abierto +10 Horas</option>
+            <option :value="12">12 - Diferencia en Arqueo de Caja</option>
+            <option :value="13">13 - Intentos Fallidos de Contraseña</option>
           </select>
         </div>
 
@@ -234,11 +246,90 @@ const {
 
     <!-- 4. LISTADO DETALLADO DE ALERTAS -->
     <section class="alerts-list-card">
+      <!-- Pestañas de Sección: Sin Leer / Leídos / Todas -->
+      <div class="list-tabs-bar">
+        <div class="section-tabs-group">
+          <button
+            type="button"
+            class="section-tab-btn"
+            :class="{ active: filtroEstadoLectura === 'NO_LEIDAS' }"
+            @click="filtroEstadoLectura = 'NO_LEIDAS'; confirmandoVaciarLeidas = false"
+          >
+            <span>Sin Leer</span>
+            <span class="section-tab-count">{{ kpiNoLeidas }}</span>
+          </button>
+          <button
+            type="button"
+            class="section-tab-btn"
+            :class="{ active: filtroEstadoLectura === 'LEIDAS' }"
+            @click="filtroEstadoLectura = 'LEIDAS'"
+          >
+            <span>Leídos</span>
+            <span class="section-tab-count">{{ kpiLeidas }}</span>
+          </button>
+          <button
+            type="button"
+            class="section-tab-btn"
+            :class="{ active: filtroEstadoLectura === 'TODAS' }"
+            @click="filtroEstadoLectura = 'TODAS'; confirmandoVaciarLeidas = false"
+          >
+            <span>Todas</span>
+            <span class="section-tab-count">{{ kpiTotal }}</span>
+          </button>
+        </div>
+
+        <div v-if="filtroEstadoLectura === 'LEIDAS' && kpiLeidas > 0" class="bulk-delete-box">
+          <button
+            v-if="!confirmandoVaciarLeidas"
+            type="button"
+            class="btn-delete-all-read"
+            @click="confirmandoVaciarLeidas = true"
+          >
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon-sm">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+            <span>Eliminar leídas para siempre</span>
+          </button>
+          <div v-else class="confirm-bulk-delete">
+            <span class="confirm-bulk-label">¿Eliminar todas las leídas permanentemente?</span>
+            <button
+              type="button"
+              class="btn-delete-confirm"
+              :disabled="eliminandoTodasLeidas"
+              @click="eliminarTodasLeidas"
+            >
+              {{ eliminandoTodasLeidas ? 'Eliminando...' : 'Sí, eliminar' }}
+            </button>
+            <button
+              type="button"
+              class="btn-delete-cancel"
+              :disabled="eliminandoTodasLeidas"
+              @click="confirmandoVaciarLeidas = false"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      </div>
+
       <div class="list-header-bar">
-        <span>Historial de Alertas Registradas</span>
+        <span>
+          {{
+            filtroEstadoLectura === 'LEIDAS'
+              ? 'Notificaciones Leídas'
+              : filtroEstadoLectura === 'NO_LEIDAS'
+                ? 'Alertas Pendientes (Más recientes primero)'
+                : 'Historial Completo de Alertas (Más recientes primero)'
+          }}
+        </span>
         <span class="list-count-badge">
           Mostrando {{ notificacionesFiltradas.length }} de {{ kpiTotal }}
         </span>
+      </div>
+
+      <div v-if="mensajeAccionError" class="list-error-banner">
+        {{ mensajeAccionError }}
       </div>
 
       <!-- Estado vacío -->
@@ -327,9 +418,25 @@ const {
               <span>{{ idProcesandoLectura === item.idNotificacion ? 'Marcando...' : 'Marcar Leída' }}</span>
             </button>
 
-            <!-- Acciones in-situ para Tipo 5: Solicitud de Dashboard (Propietario) -->
+            <!-- Eliminar permanentemente (solo en notificaciones ya leídas) -->
+            <button
+              v-if="item.leido"
+              type="button"
+              class="btn-card-delete"
+              title="Eliminar notificación para siempre"
+              :disabled="idEliminando === item.idNotificacion"
+              @click="eliminarNotificacion(item.idNotificacion)"
+            >
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon-sm">
+                <polyline points="3 6 5 6 21 6"></polyline>
+                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+              </svg>
+              <span>{{ idEliminando === item.idNotificacion ? 'Eliminando...' : 'Eliminar' }}</span>
+            </button>
+
+            <!-- Acciones in-situ para Tipo 5: Solicitud de Dashboard (Propietario, solo si sigue PENDIENTE) -->
             <div
-              v-if="(item.tipoNotificacion === 5 || item.tipoAlerta === 'ACCESO_DASHBOARD') && authStore.isPropietario"
+              v-if="(item.tipoNotificacion === 5 || item.tipoAlerta === 'ACCESO_DASHBOARD') && authStore.isPropietario && item.referenciaId"
               class="dashboard-inline-actions"
             >
               <button

@@ -2,6 +2,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useAuthStore } from '@/stores/auth'
 import { useNotificacionesStore } from '@/stores/notificaciones'
+import { toast } from '@/components/common/useToast'
 
 const authStore = useAuthStore()
 const notificacionesStore = useNotificacionesStore()
@@ -41,8 +42,11 @@ async function solicitarAcceso() {
   try {
     const res = await notificacionesStore.solicitarAccesoDashboard()
     mensajeFeedback.value = res.mensaje
+    toast.success(res.mensaje || 'Solicitud de acceso enviada al Propietario.', 'Solicitud Enviada')
   } catch (err: any) {
-    mensajeFeedback.value = err.userMessage || 'Error al enviar la solicitud al Propietario.'
+    const msgErr = err.userMessage || 'Error al enviar la solicitud al Propietario.'
+    mensajeFeedback.value = msgErr
+    toast.error(msgErr)
   } finally {
     enviandoSolicitud.value = false
   }
@@ -54,8 +58,15 @@ async function verificarEstado() {
   try {
     const res = await notificacionesStore.consultarEstadoDashboard()
     mensajeFeedback.value = res.mensaje
+    if (res.estado === 'APROBADO') {
+      toast.success('Acceso al Dashboard aprobado.', 'Autorización Concedida')
+    } else {
+      toast.info(res.mensaje || 'La solicitud sigue pendiente de aprobación.')
+    }
   } catch (err: any) {
-    mensajeFeedback.value = err.userMessage || 'Error al consultar estado de autorización.'
+    const msgErr = err.userMessage || 'Error al consultar estado de autorización.'
+    mensajeFeedback.value = msgErr
+    toast.error(msgErr)
   } finally {
     cargandoEstado.value = false
   }

@@ -16,7 +16,7 @@ const isOpen = ref(false)
 const dropdownRef = ref<HTMLElement | null>(null)
 
 // Filtro activo en el panel
-type FiltroChip = 'TODAS' | 'NO_LEIDAS' | 'STOCK' | 'ESPERA' | 'SEGURIDAD'
+type FiltroChip = 'TODAS' | 'STOCK' | 'ESPERA' | 'CAJA' | 'SEGURIDAD' | 'LEIDAS'
 const filtroActivo = ref<FiltroChip>('TODAS')
 
 // Procesando resolución de dashboard en curso
@@ -61,36 +61,35 @@ function toggleDropdown() {
 
 const listaNotificaciones = computed(() => notificacionesStore.notificaciones || [])
 
-const conteoTotal = computed(() => {
-  return typeof notificacionesStore.totalGeneral === 'number'
-    ? notificacionesStore.totalGeneral
-    : listaNotificaciones.value.length
-})
-
 const conteoNoLeidas = computed(() => {
   return typeof notificacionesStore.totalNoLeidas === 'number'
     ? notificacionesStore.totalNoLeidas
     : listaNotificaciones.value.filter((n) => !n.leido).length
 })
 
+const conteoLeidas = computed(() => notificacionesStore.totalLeidas ?? 0)
+const conteoTotal = computed(() => conteoNoLeidas.value)
+
 const conteoStock = computed(() => notificacionesStore.notificacionesStock?.length ?? 0)
 const conteoEspera = computed(() => notificacionesStore.notificacionesEspera?.length ?? 0)
+const conteoCaja = computed(() => notificacionesStore.notificacionesCaja?.length ?? 0)
 const conteoSeguridad = computed(() => notificacionesStore.notificacionesSeguridad?.length ?? 0)
 
 // Lista filtrada según el chip seleccionado
 const notificacionesFiltradas = computed(() => {
-  const lista = listaNotificaciones.value
   switch (filtroActivo.value) {
-    case 'NO_LEIDAS':
-      return lista.filter((n) => !n.leido)
+    case 'LEIDAS':
+      return notificacionesStore.notificacionesLeidas || []
     case 'STOCK':
       return notificacionesStore.notificacionesStock || []
     case 'ESPERA':
       return notificacionesStore.notificacionesEspera || []
+    case 'CAJA':
+      return notificacionesStore.notificacionesCaja || []
     case 'SEGURIDAD':
       return notificacionesStore.notificacionesSeguridad || []
     default:
-      return lista
+      return notificacionesStore.notificacionesNoLeidas || []
   }
 })
 
@@ -249,15 +248,7 @@ async function alHacerClicTarjeta(item: NotificacionItemDTO) {
             :class="{ active: filtroActivo === 'TODAS' }"
             @click="filtroActivo = 'TODAS'"
           >
-            Todas ({{ conteoTotal }})
-          </button>
-          <button
-            type="button"
-            class="filter-chip chip-unread"
-            :class="{ active: filtroActivo === 'NO_LEIDAS' }"
-            @click="filtroActivo = 'NO_LEIDAS'"
-          >
-            No leídas ({{ conteoNoLeidas }})
+            Sin Leer ({{ conteoTotal }})
           </button>
           <button
             type="button"
@@ -278,10 +269,26 @@ async function alHacerClicTarjeta(item: NotificacionItemDTO) {
           <button
             type="button"
             class="filter-chip"
+            :class="{ active: filtroActivo === 'CAJA' }"
+            @click="filtroActivo = 'CAJA'"
+          >
+            Caja ({{ conteoCaja }})
+          </button>
+          <button
+            type="button"
+            class="filter-chip"
             :class="{ active: filtroActivo === 'SEGURIDAD' }"
             @click="filtroActivo = 'SEGURIDAD'"
           >
-            Accesos ({{ conteoSeguridad }})
+            Seguridad ({{ conteoSeguridad }})
+          </button>
+          <button
+            type="button"
+            class="filter-chip"
+            :class="{ active: filtroActivo === 'LEIDAS' }"
+            @click="filtroActivo = 'LEIDAS'"
+          >
+            Leídas ({{ conteoLeidas }})
           </button>
         </div>
 
@@ -365,8 +372,8 @@ async function alHacerClicTarjeta(item: NotificacionItemDTO) {
                 <span>Leída</span>
               </button>
 
-              <!-- Tipo 5: Solicitud de Acceso a Dashboard (Propietario) -->
-              <template v-if="item.tipoNotificacion === 5 || item.tipoAlerta === 'ACCESO_DASHBOARD'">
+              <!-- Tipo 5: Solicitud de Acceso a Dashboard (Propietario, solo si sigue PENDIENTE) -->
+              <template v-if="(item.tipoNotificacion === 5 || item.tipoAlerta === 'ACCESO_DASHBOARD') && authStore.isPropietario && item.referenciaId">
                 <div class="dashboard-req-actions">
                   <button
                     type="button"
@@ -447,11 +454,12 @@ async function alHacerClicTarjeta(item: NotificacionItemDTO) {
                 </button>
               </template>
 
-              <!-- Tipo 6: Dashboard Autorizado -->
+              <!-- Tipo 6: Dashboard Autorizado / Revocado -->
               <template v-else-if="item.tipoNotificacion === 6 || item.tipoAlerta === 'ACCESO_DASHBOARD_APROBADO'">
                 <button
                   type="button"
-                  class="btn-act btn-approve"
+                  class="btn-act"
+                  :class="item.titulo?.toLowerCase().includes('no autorizado') || item.titulo?.toLowerCase().includes('revocad') ? 'btn-action-security' : 'btn-approve'"
                   @click.stop="ejecutarAccionAlerta(item)"
                 >
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="act-icon">
@@ -460,7 +468,7 @@ async function alHacerClicTarjeta(item: NotificacionItemDTO) {
                     <rect x="14" y="14" width="7" height="7"></rect>
                     <rect x="3" y="14" width="7" height="7"></rect>
                   </svg>
-                  <span>Abrir Dashboard</span>
+                  <span>{{ item.titulo?.toLowerCase().includes('no autorizado') || item.titulo?.toLowerCase().includes('revocad') ? 'Ver Estado' : 'Abrir Dashboard' }}</span>
                 </button>
               </template>
 

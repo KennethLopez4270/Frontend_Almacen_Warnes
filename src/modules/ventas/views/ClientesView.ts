@@ -1,13 +1,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { clienteService, type Cliente, type ClienteInput } from '../services/clienteService'
 import { useUsuarioActivo } from '@/composables/useUsuarioActivo'
-
-export interface ToastItem {
-  id: number
-  titulo: string
-  mensaje: string
-  tipo: 'success' | 'danger' | 'warning' | 'info'
-}
+import { mostrarToast, type ToastTipo } from '@/components/common/useToast'
 
 export function useClientesView() {
   const { usuarioActivoId, rolActivo } = useUsuarioActivo()
@@ -39,20 +33,8 @@ export function useClientesView() {
   const modalBajaVisible = ref(false)
   const clienteParaBaja = ref<Cliente | null>(null)
 
-  // Toasts
-  const toasts = ref<ToastItem[]>([])
-  let toastSeq = 0
-
-  function agregarToast(titulo: string, mensaje: string, tipo: 'success' | 'danger' | 'warning' | 'info' = 'info') {
-    const id = ++toastSeq
-    toasts.value.push({ id, titulo, mensaje, tipo })
-    setTimeout(() => {
-      toasts.value = toasts.value.filter((t) => t.id !== id)
-    }, 4500)
-  }
-
-  function removerToast(id: number) {
-    toasts.value = toasts.value.filter((t) => t.id !== id)
+  const agregarToast = (titulo: string, mensaje: string, tipo: ToastTipo = 'info') => {
+    mostrarToast(tipo, mensaje, titulo)
   }
 
   // ====================================================================
@@ -214,12 +196,9 @@ export function useClientesView() {
     formCliente,
     modalBajaVisible,
     clienteParaBaja,
-    toasts,
     totalClientesActivos,
     totalClientesConCompras,
     totalClientesRecurrentes,
-    agregarToast,
-    removerToast,
     onBusquedaInput,
     cargarClientes,
     abrirModalCrear,

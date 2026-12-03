@@ -3,15 +3,17 @@ import { onMounted, watch, computed } from 'vue'
 import { useRoute } from 'vue-router'
 import ConceptoBadge from '@/components/common/ConceptoBadge.vue'
 import CustomSelect from '@/components/common/CustomSelect.vue'
+import TablePagination from '@/components/common/TablePagination.vue'
+import { usePagination } from '@/components/common/usePagination'
 import {
   listaUsuarios, usuarioActivoId, usuarioActivo, rolActivo, cargarUsuarios, resolverNombreUsuario,
   CATEGORIAS, ESTADOS_PENDIENTE, ESTADOS_PRODUCTO, ESTADOS_SALA_ESPERA, MAPA_ESTADOS_PRODUCTO, MAPA_ESTADOS_SALA_ESPERA, MAPA_ROLES, ROLES, ROLES_USUARIO, STORAGE_KEY_AUDITORIA, abrirEdicionDesdeDetalles, abrirModalCrearCategoria, abrirModalCrearProveedor, abrirModalDescontar, abrirModalDescuento, abrirModalDetalles, abrirModalEditarPendiente, abrirModalGestionCategorias, abrirModalObservar, abrirModalRecepcion, abrirModalRechazo, abrirVisorCamara, activeTab, agregarToast, alternarEstadoCategoria, aplicarCostoSugerido, aprobarIngreso, autogenerarCodigoInterno, barcodeInputRef, cambiarEstadoProducto, cancelarEdicionCategoria, cargando, cargandoGestionCategorias, catalogoBackend, categoriaEnEdicion, cerrarModalCrearCategoria, cerrarModalCrearProveedor, cerrarModalDescontar, cerrarModalGestionCategorias, confirmarObservacion, confirmarRechazo, conteoEspera, costoSugeridoMatematico, darBajaItemInventario, diasUmbralVencimiento, diasUmbralVencimientoPreset, ejecutarDescuentoUnidades, enviandoObservacion, extraerMensajeError, filasStock, filterEnOferta, filterEstadoPendiente, filterProximosVencer, formDescontar, formDescuento, formEditarPendiente, formProveedorRapido, formRecepcion, formatMontoBs, formatearFechaCorta, formatearFechaHora, getBadgeEstadoPendiente, getBadgeEstadoProducto, getBadgeRol, getBadgeUsuario, getDateOffset, getDiasParaVencer, guardandoCategoria, guardandoDescuentoUnidades, guardandoEdicionCategoria, guardandoProveedorRapido, guardandoRectificacion, guardarDescuento, guardarEdicionCategoria, guardarHistorialAuditoria, guardarNuevaCategoria, guardarProveedorRapido, guardarRecepcion, guardarRectificacionPendiente, guardarYaprobarPendiente, handleBarcodeEnter, onCodigoBarrasInput, iniciarEdicionCategoria, inventarioPendientes, itemDescontarActivo, itemDescuentoActivo, kpisBackend, listaCategorias, listaTodasCategorias, lotesStock, modalCamaraVisible, modalCategoriaVisible, modalDescontarVisible, modalDescuentoVisible, modalDetallesVisible, modalEditarPendienteVisible, modalGestionCategoriasVisible, modalObservarVisible, modalProveedorRapidoVisible, modalRecepcionVisible, modalRechazoVisible, motivoObservacion, motivoRechazo, nombreNuevaCategoria, normalizarPendiente, obtenerHistorialAuditoria, onEditarCalculoPrecioLote, onNombreProductoInput, onPresetVencimientoChange, pendienteAObservar, pendienteARechazar, pendienteEnDetalle, pendienteEnEdicion, pendientesFiltrados, productos, productosCatalogo, proveedores, puedeCrearCategoria, puedeCrearProveedor, puedeVerMargen, recargarCategoriasActivas, recargarGestionCategorias, recargarTodo, inicializarInventario, opcionesCategorias, opcionesProveedores, opcionesProductosCatalogo,
   modoProductoNuevoRecepcion, productoSeleccionadoRecepcionId, onSeleccionarProductoCatalogoRecepcion, alternarModoProductoRecepcion,
-  modoProductoNuevoEdicion, productoSeleccionadoEdicionId, onSeleccionarProductoCatalogoEdicion, redirigirAProveedores, removerToast, resetFiltros, resolverInfoUsuario, router, searchQuery, selectedCategoria, selectedEstadoProducto, selectedProveedor, showNotificationsDrawer, simularEscaneo, toastCounter, toasts, totalAlertasVencimiento, totalEnSalaEspera, totalProductosCatalogo, totalStockActivo,
+  modoProductoNuevoEdicion, productoSeleccionadoEdicionId, onSeleccionarProductoCatalogoEdicion, redirigirAProveedores, resetFiltros, resolverInfoUsuario, router, searchQuery, selectedCategoria, selectedEstadoProducto, selectedProveedor, simularEscaneo, totalAlertasVencimiento, totalEnSalaEspera, totalProductosCatalogo, totalStockActivo,
   selectedEstadoRegistro, onEstadoRegistroChange, reactivarItemInventario, darBajaProductoCatalogo, reactivarProductoCatalogo,
   modalConfirmacion, cerrarModalConfirmacion, ejecutarAccionConfirmacion,
-  catalogoActivo, asegurarDatosActivosModal, alCambiarSucursalRecepcion,
-  listaSucursales, sucursalSeleccionadaId, sucursalActivaId, cambiarSucursalFiltro,
+  catalogoActivo, asegurarDatosActivosModal,
+  listaSucursales, sucursalSeleccionadaId, sucursalActivaId,
   historialMovimientos, cargandoHistorial, filtroHistorialProducto, filtroHistorialTipo, busquedaHistorial, historialFiltrado, recargarHistorial,
   ordenStock, ordenCatalogo, alternarOrdenStock, alternarOrdenCatalogo
 } from './InventarioView'
@@ -50,6 +52,40 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
     await recargarTodo()
   }
 })
+
+watch(sucursalActivaId, async (nuevaSuc, anteriorSuc) => {
+  if (nuevaSuc && nuevaSuc !== anteriorSuc) {
+    await recargarTodo()
+  }
+})
+
+const {
+  paginaActual: paginaStock,
+  tamanioPagina: tamanioStock,
+  totalRegistros: totalStockPag,
+  itemsPaginados: stockPaginado,
+} = usePagination(filasStock, 15)
+
+const {
+  paginaActual: paginaEspera,
+  tamanioPagina: tamanioEspera,
+  totalRegistros: totalEsperaPag,
+  itemsPaginados: esperaPaginado,
+} = usePagination(pendientesFiltrados, 10)
+
+const {
+  paginaActual: paginaCatalogo,
+  tamanioPagina: tamanioCatalogo,
+  totalRegistros: totalCatalogoPag,
+  itemsPaginados: catalogoPaginado,
+} = usePagination(productosCatalogo, 15)
+
+const {
+  paginaActual: paginaKardex,
+  tamanioPagina: tamanioKardex,
+  totalRegistros: totalKardexPag,
+  itemsPaginados: kardexPaginado,
+} = usePagination(historialFiltrado, 15)
 </script>
 
 <template>
@@ -73,26 +109,8 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
       </div>
 
       <div class="inv-topbar-right">
-        <!-- CONTROL MULTI-SUCURSAL (RBAC: Propietario elige / Supervisor y Cajero fijos) -->
-        <div v-if="rolActivo === ROLES.PROPIETARIO" class="inv-role-selector-card inv-branch-selector-card">
-          <span class="inv-role-label">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="inv-icon-xs">
-              <path d="M3 21h18M3 7v14M21 7v14M6 7V3h12v4M9 11h2M13 11h2M9 15h2M13 15h2" />
-            </svg>
-            Sucursal:
-          </span>
-          <select
-            v-model="sucursalSeleccionadaId"
-            class="inv-role-select"
-            @change="cambiarSucursalFiltro(sucursalSeleccionadaId)"
-          >
-            <option :value="null">Todas las sucursales</option>
-            <option v-for="s in listaSucursales" :key="s.sucursalId || s.sucursal_id" :value="s.sucursalId || s.sucursal_id">
-              {{ s.codigoInterno || s.codigo_interno || s.codigo }} - {{ s.ciudad || s.nombre }}
-            </option>
-          </select>
-        </div>
-        <div v-else class="inv-role-selector-card inv-branch-badge-card" title="Sucursal fijada según perfil de usuario">
+        <!-- SUCURSAL ACTIVA (Sincronizada con el selector global del navbar) -->
+        <div class="inv-role-selector-card inv-branch-badge-card" title="Sucursal de trabajo activa">
           <span class="inv-role-label">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="inv-icon-xs">
               <path d="M3 21h18M3 7v14M21 7v14M6 7V3h12v4M9 11h2M13 11h2M9 15h2M13 15h2" />
@@ -103,23 +121,6 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
             {{ sucursalActivaNombre }}
           </span>
         </div>
-
-        <!-- CAMPANA DE NOTIFICACIONES INTERNAS -->
-        <button
-          type="button"
-          class="inv-btn-icon-topbar"
-          :class="{ 'has-unread': totalEnSalaEspera > 0 || totalAlertasVencimiento > 0 }"
-          @click="showNotificationsDrawer = !showNotificationsDrawer"
-          title="Notificaciones internas y alertas"
-        >
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="inv-icon-sm">
-            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-          </svg>
-          <span v-if="totalEnSalaEspera + totalAlertasVencimiento > 0" class="inv-badge-counter">
-            {{ totalEnSalaEspera + totalAlertasVencimiento }}
-          </span>
-        </button>
 
         <!-- BOTON GESTIONAR CATEGORÍAS (SUPERVISOR / PROPIETARIO) -->
         <button
@@ -145,51 +146,6 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
         </button>
       </div>
     </header>
-
-    <!-- DRAWER FLOTANTE DE NOTIFICACIONES -->
-    <div v-if="showNotificationsDrawer" class="inv-notif-dropdown">
-      <div class="inv-notif-header">
-        <span class="inv-notif-title">Alertas y Notificaciones Internas</span>
-        <button type="button" class="inv-btn-close-sm" @click="showNotificationsDrawer = false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="inv-icon-xs">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
-      </div>
-      <div class="inv-notif-body">
-        <div v-if="totalEnSalaEspera > 0" class="inv-notif-item alert-espera" @click="activeTab = 'espera'; showNotificationsDrawer = false">
-          <div class="inv-notif-item-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="inv-icon-sm">
-              <circle cx="12" cy="12" r="10" />
-              <polyline points="12 6 12 12 16 14" />
-            </svg>
-          </div>
-          <div class="inv-notif-item-text">
-            <strong>{{ totalEnSalaEspera }} lotes pendientes en Sala de Espera</strong>
-            <p>Requieren validación o aprobación del Supervisor/Propietario.</p>
-          </div>
-        </div>
-
-        <div v-if="totalAlertasVencimiento > 0" class="inv-notif-item alert-vencimiento" @click="activeTab = 'stock'; filterProximosVencer = true; showNotificationsDrawer = false">
-          <div class="inv-notif-item-icon">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="inv-icon-sm">
-              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-              <line x1="12" y1="9" x2="12" y2="13" />
-              <line x1="12" y1="17" x2="12.01" y2="17" />
-            </svg>
-          </div>
-          <div class="inv-notif-item-text">
-            <strong>{{ totalAlertasVencimiento }} lotes próximos a vencer (≤ {{ diasUmbralVencimiento }} días)</strong>
-            <p>Considere activar precios de oferta para acelerar su salida.</p>
-          </div>
-        </div>
-
-        <div v-if="totalEnSalaEspera === 0 && totalAlertasVencimiento === 0" class="inv-notif-empty">
-          <p>No hay alertas críticas en este momento. Todos los lotes están regulares.</p>
-        </div>
-      </div>
-    </div>
 
     <!-- TARJETAS SUPERIORES DE METRICAS (KPIS) -->
     <section class="inv-kpi-grid">
@@ -491,8 +447,8 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
             @change="onPresetVencimientoChange"
           >
             <option :value="7">≤ 7 días (1 semana)</option>
-            <option :value="14">≤ 14 días (2 semanas - Default)</option>
-            <option :value="30">≤ 30 días (1 mes)</option>
+            <option :value="14">≤ 14 días (2 semanas)</option>
+            <option :value="30">≤ 30 días (1 mes - Default)</option>
             <option :value="60">≤ 60 días (2 meses)</option>
             <option :value="90">≤ 90 días (3 meses)</option>
             <option value="custom">Personalizado...</option>
@@ -602,7 +558,7 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
                   No se encontraron registros de inventario con los filtros aplicados.
                 </td>
               </tr>
-              <tr v-for="fila in filasStock" :key="fila.inventario_id" :class="{ 'row-warning-venc': fila.dias_vencimiento !== null && fila.dias_vencimiento <= diasUmbralVencimiento, 'row-baja': fila.marca_baja }">
+              <tr v-for="fila in stockPaginado" :key="fila.inventario_id" :class="{ 'row-warning-venc': fila.dias_vencimiento !== null && fila.dias_vencimiento <= diasUmbralVencimiento, 'row-baja': fila.marca_baja }">
                 <!-- Codigos -->
                 <td>
                   <div class="inv-col-code">
@@ -788,6 +744,12 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
             </tbody>
           </table>
         </div>
+        <TablePagination
+          v-if="!cargando && filasStock.length > 0"
+          v-model:paginaActual="paginaStock"
+          v-model:tamanioPagina="tamanioStock"
+          :totalRegistros="totalStockPag"
+        />
       </div>
     </main>
 
@@ -830,7 +792,7 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
                   No hay registros pendientes de revisión en la Sala de Espera.
                 </td>
               </tr>
-              <tr v-for="item in pendientesFiltrados" :key="item.inventario_pendiente_id">
+              <tr v-for="item in esperaPaginado" :key="item.inventario_pendiente_id">
                 <!-- ID y Registro (Cajero con Nombre Completo) -->
                 <td>
                   <div class="inv-col-pend-id">
@@ -1104,6 +1066,12 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
             </tbody>
           </table>
         </div>
+        <TablePagination
+          v-if="!cargando && pendientesFiltrados.length > 0"
+          v-model:paginaActual="paginaEspera"
+          v-model:tamanioPagina="tamanioEspera"
+          :totalRegistros="totalEsperaPag"
+        />
       </div>
     </main>
 
@@ -1152,7 +1120,7 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
                   No se encontraron productos en el catálogo maestro.
                 </td>
               </tr>
-              <tr v-for="prod in productosCatalogo" :key="prod.producto_id" :class="{ 'row-baja': prod.marca_baja }">
+              <tr v-for="prod in catalogoPaginado" :key="prod.producto_id" :class="{ 'row-baja': prod.marca_baja }">
                 <td>
                   <div class="inv-col-code">
                     <span class="inv-badge-code font-mono">{{ prod.codigo_interno }}</span>
@@ -1236,6 +1204,12 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
             </tbody>
           </table>
         </div>
+        <TablePagination
+          v-if="!cargando && productosCatalogo.length > 0"
+          v-model:paginaActual="paginaCatalogo"
+          v-model:tamanioPagina="tamanioCatalogo"
+          :totalRegistros="totalCatalogoPag"
+        />
       </div>
     </main>
 
@@ -1269,7 +1243,7 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
                   No se encontraron movimientos registrados en el historial.
                 </td>
               </tr>
-              <tr v-else v-for="item in historialFiltrado" :key="item.historialId">
+              <tr v-else v-for="item in kardexPaginado" :key="item.historialId">
                 <!-- Fecha y Hora -->
                 <td class="font-mono text-sm text-muted">
                   {{ formatearFechaHora(item.fechaCreacion) }}
@@ -1349,6 +1323,12 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
             </tbody>
           </table>
         </div>
+        <TablePagination
+          v-if="!cargandoHistorial && historialFiltrado.length > 0"
+          v-model:paginaActual="paginaKardex"
+          v-model:tamanioPagina="tamanioKardex"
+          :totalRegistros="totalKardexPag"
+        />
       </div>
     </main>
 
@@ -1376,17 +1356,13 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
         </header>
 
         <form @submit.prevent="guardarRecepcion" class="inv-modal-body">
-          <!-- SELECCION DE SUCURSAL DESTINO (PROPIETARIO) -->
-          <div v-if="rolActivo === ROLES.PROPIETARIO" class="inv-field-group" style="margin-bottom: 1rem;">
+          <!-- SUCURSAL DESTINO FIJADA A LA SUCURSAL ACTIVA -->
+          <div class="inv-field-group" style="margin-bottom: 1rem;">
             <label class="inv-label">
-              <span class="inv-label-required">Sucursal Física de Ingreso *</span>
-              <span class="inv-label-hint">Seleccione en qué sucursal ingresará este stock</span>
+              Sucursal Física de Ingreso
+              <span class="inv-label-hint">Sincronizada con su sucursal activa de trabajo</span>
             </label>
-            <select v-model="formRecepcion.sucursal_id" class="inv-input" required @change="alCambiarSucursalRecepcion">
-              <option v-for="s in listaSucursales" :key="s.sucursalId || s.sucursal_id" :value="s.sucursalId || s.sucursal_id">
-                {{ s.codigoInterno || s.codigo_interno || s.codigo }} - {{ s.ciudad || s.nombre }}
-              </option>
-            </select>
+            <input type="text" class="inv-input" :value="sucursalActivaNombre" disabled />
           </div>
 
           <!-- SECCION 1: IDENTIFICACION DEL PRODUCTO -->
@@ -2996,45 +2972,6 @@ watch(usuarioActivoId, async (nuevoId, anteriorId) => {
             <span>{{ modalConfirmacion.procesando ? 'Procesando...' : modalConfirmacion.textoBoton }}</span>
           </button>
         </footer>
-      </div>
-    </div>
-
-    <!-- TOAST NOTIFICATIONS CONTAINER -->
-    <div class="inv-toast-container">
-      <div
-        v-for="toast in toasts"
-        :key="toast.id"
-        class="inv-toast"
-        :class="`toast-${toast.tipo}`"
-      >
-        <div class="inv-toast-icon">
-          <svg v-if="toast.tipo === 'success'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="inv-icon-sm">
-            <polyline points="20 6 9 17 4 12" />
-          </svg>
-          <svg v-else-if="toast.tipo === 'warning'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="inv-icon-sm">
-            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-          </svg>
-          <svg v-else-if="toast.tipo === 'danger'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="inv-icon-sm">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="15" y1="9" x2="9" y2="15" />
-            <line x1="9" y1="9" x2="15" y2="15" />
-          </svg>
-          <svg v-else viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="inv-icon-sm">
-            <circle cx="12" cy="12" r="10" />
-            <line x1="12" y1="16" x2="12" y2="12" />
-            <line x1="12" y1="8" x2="12.01" y2="8" />
-          </svg>
-        </div>
-        <div class="inv-toast-content">
-          <strong class="inv-toast-title">{{ toast.titulo }}</strong>
-          <p class="inv-toast-msg">{{ toast.mensaje }}</p>
-        </div>
-        <button type="button" class="inv-toast-close" @click="removerToast(toast.id)">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="inv-icon-xs">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
       </div>
     </div>
   </div>

@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import ConceptoBadge from '@/components/common/ConceptoBadge.vue'
+import TablePagination from '@/components/common/TablePagination.vue'
+import { usePagination } from '@/components/common/usePagination'
 import { useMovimientosCaja } from './MovimientosCajaView'
 
 const {
@@ -14,10 +16,8 @@ const {
   movimientosPorConsolidar,
   selectedMovimientoIds,
   todosSeleccionados,
-  sucursales,
   filtroTipo,
   filtroEstado,
-  filtroSucursal,
   filtroFechaDesde,
   filtroFechaHasta,
   modalCrearVisible,
@@ -43,6 +43,13 @@ const {
   formatearFecha,
   formatearMonto,
 } = useMovimientosCaja()
+
+const {
+  paginaActual,
+  tamanioPagina,
+  totalRegistros,
+  itemsPaginados: movimientosPaginados,
+} = usePagination(movimientos, 10)
 </script>
 
 <template>
@@ -66,6 +73,17 @@ const {
       </div>
 
       <div class="topbar-right" style="display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap;">
+        <div class="prov-branch-badge-card" title="Sucursal de trabajo activa">
+          <span class="prov-branch-label">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 14px; height: 14px;">
+              <path d="M3 21h18M3 7v14M21 7v14M6 7V3h12v4M9 11h2M13 11h2M9 15h2M13 15h2" />
+            </svg>
+            Sucursal:
+          </span>
+          <span class="prov-branch-fixed-badge">
+            {{ authStore.sucursalNombre || `Sucursal #${authStore.sucursalId || 1}` }}
+          </span>
+        </div>
         <button
           v-if="!authStore.isCajero && selectedMovimientoIds.length > 0"
           type="button"
@@ -105,16 +123,6 @@ const {
     <!-- BARRA DE FILTROS GLOBALES -->
     <div class="filter-card">
       <div class="filter-left" style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
-        <!-- Selector de Sucursal si es Propietario -->
-        <div v-if="authStore.isPropietario" class="form-group mb-0" style="min-width: 180px;">
-          <select v-model="filtroSucursal" class="filter-select" @change="cargarMovimientos">
-            <option value="">Todas las sucursales</option>
-            <option v-for="s in sucursales" :key="s.sucursalId" :value="s.sucursalId">
-              {{ s.codigoInterno }} ({{ s.ciudad }})
-            </option>
-          </select>
-        </div>
-
         <!-- Filtro Tipo -->
         <div class="form-group mb-0" style="min-width: 150px;">
           <select v-model="filtroTipo" class="filter-select" @change="cargarMovimientos">
@@ -207,7 +215,7 @@ const {
             </tr>
           </thead>
           <tbody>
-            <tr v-for="m in movimientos" :key="m.movimientoId">
+            <tr v-for="m in movimientosPaginados" :key="m.movimientoId">
               <td v-if="!authStore.isCajero" style="text-align: center;">
                 <input
                   v-if="!m.sellado"
@@ -289,6 +297,13 @@ const {
             </tr>
           </tbody>
         </table>
+
+        <TablePagination
+          v-if="!cargando && movimientos.length > 0"
+          v-model:paginaActual="paginaActual"
+          v-model:tamanioPagina="tamanioPagina"
+          :totalRegistros="totalRegistros"
+        />
       </div>
     </div>
 
@@ -301,15 +316,16 @@ const {
         </div>
         <form @submit.prevent="guardarNuevoMovimiento" class="modal-form">
           <div class="modal-body">
-            <!-- Selector de sucursal sólo si es Propietario -->
+            <!-- Sucursal fijada a la sucursal activa -->
             <div v-if="authStore.isPropietario" class="form-group mb-2">
-              <label class="form-label">Sucursal Destino <span class="required">*</span></label>
-              <select v-model.number="formCrear.sucursalId" class="form-select" required>
-                <option :value="null" disabled>Seleccione la sucursal</option>
-                <option v-for="s in sucursales" :key="s.sucursalId" :value="s.sucursalId">
-                  {{ s.codigoInterno }} — {{ s.ciudad }} ({{ s.direccion }})
-                </option>
-              </select>
+              <label class="form-label">Sucursal Destino</label>
+              <input
+                type="text"
+                class="form-control"
+                :value="`${authStore.sucursalNombre || 'Sucursal Activa'} (Suc. #${authStore.sucursalId || 1})`"
+                disabled
+                style="background-color: var(--erp-bg-muted); color: var(--erp-text-main);"
+              />
             </div>
 
             <div class="form-row mb-2">

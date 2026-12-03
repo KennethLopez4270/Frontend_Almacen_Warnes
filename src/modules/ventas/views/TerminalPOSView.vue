@@ -48,8 +48,6 @@ import {
   ejecutarRegistroVenta,
   nuevaVenta,
   imprimirRecibo,
-  toasts,
-  cerrarToast,
   formatearPrecio,
   formatearCronometro,
 } from './TerminalPOSView'
@@ -73,23 +71,6 @@ const METODOS = [
 
 <template>
   <div class="user-wrapper">
-
-    <!-- TOASTS GLOBALES -->
-    <div class="toast-container">
-      <div
-        v-for="t in toasts"
-        :key="t.id"
-        class="toast-item"
-        :class="`toast-${t.tipo}`"
-      >
-        <div class="toast-content">
-          <span class="toast-title">{{ t.titulo }}</span>
-          <span class="toast-message">{{ t.mensaje }}</span>
-        </div>
-        <button type="button" class="toast-close" @click="cerrarToast(t.id)">×</button>
-      </div>
-    </div>
-
     <!-- ═══════════════════════════════════════════════════════════════
          TOPBAR ESTANDARIZADA - MÓDULO CAJA
     ═══════════════════════════════════════════════════════════════ -->

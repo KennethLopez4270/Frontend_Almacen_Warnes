@@ -4,6 +4,7 @@ import { RouterView, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import AppSidebar from '@/components/common/AppSidebar.vue'
 import AppHeader from '@/components/common/AppHeader.vue'
+import ToastContainer from '@/components/common/ToastContainer.vue'
 
 const route = useRoute()
 const authStore = useAuthStore()
@@ -31,6 +32,9 @@ const showSidebar = computed(() => {
         <p>Almacén Warnes &copy; 2026 &bull; Sistema de Gestión Integral ERP</p>
       </footer>
     </div>
+
+    <!-- TOASTS GLOBALES DEL SISTEMA (POR ENCIMA DE MODALES Y VISTAS) -->
+    <ToastContainer />
   </div>
 </template>
 

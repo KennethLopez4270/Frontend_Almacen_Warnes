@@ -129,6 +129,19 @@ export interface ResolverDashboardRequestDTO {
   autorizar: boolean
 }
 
+export interface ConfigVencimientoCategoriaDTO {
+  categoriaId: number
+  nombreCategoria: string
+  diasAnticipacion: number
+  lotesAfectados: number
+}
+
+export interface ActualizarVencimientoIndividualDTO {
+  categoriaId?: number
+  diasAnticipacion?: number
+  categorias?: Array<{ categoriaId: number; diasAnticipacion: number }>
+}
+
 // ====================================================================
 // SERVICIO DE COMUNICACIÓN CON SPRING BOOT (/api/notificaciones)
 // ====================================================================
@@ -179,6 +192,43 @@ export const notificacionesService = {
     const { data } = await apiNotificaciones.put<{ exito: boolean; totalAfectadas: number; mensaje: string }>(
       '/notificaciones/marcar-todas-leidas',
       null,
+      { params }
+    )
+    return data
+  },
+
+  /**
+   * Elimina permanentemente una notificación ya leída
+   */
+  async eliminarNotificacion(
+    id: string | number,
+    usuarioId?: number | null
+  ): Promise<{ exito: boolean; mensaje: string }> {
+    const params: Record<string, any> = {}
+    if (usuarioId) {
+      params.usuarioId = usuarioId
+    }
+
+    const { data } = await apiNotificaciones.delete<{ exito: boolean; mensaje: string }>(
+      `/notificaciones/${id}`,
+      { params }
+    )
+    return data
+  },
+
+  /**
+   * Elimina permanentemente todas las notificaciones marcadas como leídas
+   */
+  async eliminarTodasLeidas(
+    usuarioId?: number | null
+  ): Promise<{ exito: boolean; totalEliminadas: number; mensaje: string }> {
+    const params: Record<string, any> = {}
+    if (usuarioId) {
+      params.usuarioId = usuarioId
+    }
+
+    const { data } = await apiNotificaciones.delete<{ exito: boolean; totalEliminadas: number; mensaje: string }>(
+      '/notificaciones/leidas',
       { params }
     )
     return data
@@ -264,6 +314,55 @@ export const notificacionesService = {
     }
 
     const { data } = await apiNotificaciones.get<DashboardPermisoDTO>('/notificaciones/dashboard/estado', { params })
+    return data
+  },
+
+  /**
+   * Lista la configuración de días de anticipación por categoría de producto (Grupo 11)
+   */
+  async listarConfiguracionVencimiento(): Promise<ConfigVencimientoCategoriaDTO[]> {
+    const { data } = await apiNotificaciones.get<ConfigVencimientoCategoriaDTO[]>(
+      '/notificaciones/vencimientos/configuracion'
+    )
+    return data
+  },
+
+  /**
+   * Actualiza globalmente los días de anticipación para todas las categorías activas
+   */
+  async actualizarVencimientoGlobal(
+    diasAnticipacion: number,
+    usuarioId?: number | null
+  ): Promise<{ afectados?: number; mensaje?: string }> {
+    const params: Record<string, any> = {}
+    if (usuarioId) {
+      params.usuarioId = usuarioId
+    }
+    const { data } = await apiNotificaciones.put<{ afectados?: number; mensaje?: string }>(
+      '/notificaciones/vencimientos/global',
+      { diasAnticipacion },
+      { params }
+    )
+    return data
+  },
+
+  /**
+   * Actualiza individualmente los días de anticipación por categoría
+   */
+  async actualizarVencimientoIndividual(
+    payload: ActualizarVencimientoIndividualDTO,
+    usuarioId?: number | null
+  ): Promise<{ exito?: boolean; resultado?: boolean; mensaje?: string; afectados?: number }> {
+    const params: Record<string, any> = {}
+    if (usuarioId) {
+      params.usuarioId = usuarioId
+    }
+    const { data } = await apiNotificaciones.put<{
+      exito?: boolean
+      resultado?: boolean
+      mensaje?: string
+      afectados?: number
+    }>('/notificaciones/vencimientos/categoria', payload, { params })
     return data
   },
 }

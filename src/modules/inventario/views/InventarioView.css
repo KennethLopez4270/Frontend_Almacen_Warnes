@@ -17,25 +17,6 @@
   box-shadow: var(--erp-shadow-sm);
 }
 
-.inv-branch-selector-card {
-  background-color: var(--erp-bg-hover);
-  border-color: var(--erp-border-light);
-}
-
-.inv-branch-badge-card {
-  background-color: var(--erp-success-bg);
-  border-color: var(--erp-success-border);
-}
-
-.inv-branch-fixed-badge {
-  font-size: 0.775rem;
-  font-weight: 600;
-  color: var(--erp-success);
-  padding: 0.2rem 0.5rem;
-  background-color: var(--erp-success-bg);
-  border-radius: var(--erp-radius-sm);
-}
-
 .inv-role-label {
   display: flex;
   align-items: center;
@@ -45,141 +26,6 @@
   color: var(--erp-text-secondary);
   text-transform: uppercase;
   letter-spacing: 0.03em;
-}
-
-.inv-role-select {
-  border: none;
-  background: transparent;
-  font-size: 0.825rem;
-  font-weight: 600;
-  color: var(--erp-text-main);
-  cursor: pointer;
-  outline: none;
-}
-
-.inv-btn-icon-topbar {
-  position: relative;
-  width: 38px;
-  height: 38px;
-  border-radius: var(--erp-radius-md);
-  border: 1px solid var(--erp-border-light);
-  background-color: var(--erp-bg-card);
-  color: var(--erp-text-secondary);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  transition: var(--erp-transition-fast);
-}
-
-.inv-btn-icon-topbar:hover {
-  background-color: var(--erp-bg-muted);
-  color: var(--erp-text-main);
-}
-
-.inv-btn-icon-topbar.has-unread {
-  color: var(--erp-text-main);
-  border-color: var(--erp-border-input);
-}
-
-.inv-badge-counter {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-  background-color: #991b1b;
-  color: #ffffff;
-  font-size: 0.65rem;
-  font-weight: 700;
-  min-width: 18px;
-  height: 18px;
-  border-radius: 9999px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 0 4px;
-  border: 2px solid #ffffff;
-}
-
-/* DRAWER NOTIFICACIONES */
-.inv-notif-dropdown {
-  position: absolute;
-  top: 75px;
-  right: 2rem;
-  width: 380px;
-  background-color: #ffffff;
-  border: 1px solid #e2e8f0;
-  border-radius: 8px;
-  box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
-  z-index: 100;
-}
-
-.inv-notif-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid #e2e8f0;
-}
-
-.inv-notif-title {
-  font-size: 0.85rem;
-  font-weight: 700;
-  color: #0f172a;
-}
-
-.inv-btn-close-sm {
-  border: none;
-  background: transparent;
-  color: #64748b;
-  cursor: pointer;
-}
-
-.inv-notif-body {
-  padding: 0.5rem;
-  max-height: 320px;
-  overflow-y: auto;
-}
-
-.inv-notif-item {
-  display: flex;
-  align-items: flex-start;
-  gap: 0.75rem;
-  padding: 0.75rem;
-  border-radius: 6px;
-  cursor: pointer;
-  margin-bottom: 0.35rem;
-  transition: background-color 0.15s ease;
-}
-
-.inv-notif-item:hover {
-  background-color: #f8fafc;
-}
-
-.inv-notif-item.alert-espera .inv-notif-item-icon {
-  color: #92400e;
-}
-
-.inv-notif-item.alert-vencimiento .inv-notif-item-icon {
-  color: #991b1b;
-}
-
-.inv-notif-item-text strong {
-  display: block;
-  font-size: 0.8rem;
-  color: #0f172a;
-}
-
-.inv-notif-item-text p {
-  font-size: 0.75rem;
-  color: #475569;
-  margin-top: 0.15rem;
-}
-
-.inv-notif-empty {
-  padding: 1.5rem 1rem;
-  text-align: center;
-  font-size: 0.8rem;
-  color: #64748b;
 }
 
 /* PESTAÑAS (TABS) */
@@ -975,11 +821,6 @@
   .inv-grid-2,
   .inv-grid-3 {
     grid-template-columns: 1fr;
-  }
-
-  .inv-notif-dropdown {
-    width: 92%;
-    right: 4%;
   }
 
   .inv-filter-controls {

@@ -1,6 +1,8 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { useNotificacionesStore } from '@/stores/notificaciones'
+import { toast } from '@/components/common/useToast'
 import {
   cajaService,
   type ArqueoResumenTurnoDTO,
@@ -125,7 +127,10 @@ export function useArqueoCaja() {
   const diferenciaVentas = computed(() => totalEntradasFinal.value - totalEsperadoSistema.value)
 
   function agregarEntrada() {
-    if (!nuevaEntrada.monto || Number(nuevaEntrada.monto) <= 0) return
+    if (!nuevaEntrada.monto || Number(nuevaEntrada.monto) <= 0) {
+      toast.warning('Ingresa un monto mayor a 0 para declarar una entrada.', 'Monto inválido')
+      return
+    }
     entradasDeclaradas.value.push({
       tipo: nuevaEntrada.tipo,
       monto: Number(nuevaEntrada.monto),
@@ -142,7 +147,10 @@ export function useArqueoCaja() {
   }
 
   function agregarSalida() {
-    if (!nuevaSalida.monto || Number(nuevaSalida.monto) <= 0) return
+    if (!nuevaSalida.monto || Number(nuevaSalida.monto) <= 0) {
+      toast.warning('Ingresa un monto mayor a 0 para declarar una salida.', 'Monto inválido')
+      return
+    }
     salidasDeclaradas.value.push({
       tipo: nuevaSalida.tipo,
       monto: Number(nuevaSalida.monto),
@@ -197,7 +205,7 @@ export function useArqueoCaja() {
         montoBase: null,
         datosSnapshot: snapshot,
         entradas: entradasDeclaradas.value
-          .filter((e) => (Number(e.monto) || 0) > 0 || e.esSistema)
+          .filter((e) => (Number(e.monto) || 0) > 0)
           .map((e) => ({ tipo: e.tipo, monto: Number(e.monto) || 0, descripcion: e.descripcion })),
         salidas: salidasDeclaradas.value
           .filter((s) => (Number(s.monto) || 0) > 0)
@@ -206,15 +214,23 @@ export function useArqueoCaja() {
       })
 
       modalConfirmarVisible.value = false
+      toast.success('Arqueo de caja registrado y turno cerrado correctamente.', 'Arqueo Completado')
 
       if (permanecerEnSistema.value) {
+        try {
+          const notifStore = useNotificacionesStore()
+          await notifStore.cargarNotificaciones(true)
+        } catch (_) {}
         router.push('/caja/libro-mayor')
       } else {
         authStore.logout()
         router.push('/')
       }
     } catch (err: any) {
-      error.value = err.userMessage || 'Error al registrar el arqueo de caja.'
+      modalConfirmarVisible.value = false
+      const msgErr = err.userMessage || 'Error al registrar el arqueo de caja.'
+      error.value = msgErr
+      toast.error(msgErr)
     } finally {
       guardando.value = false
     }

@@ -1,4 +1,4 @@
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 import {
@@ -8,6 +8,7 @@ import {
   type ReporteDetalleDTO,
 } from '@/modules/caja/services/cajaService'
 import { sucursalService, type SucursalDTO } from '@/modules/configuracion/services/sucursalService'
+import { toast } from '@/components/common/useToast'
 
 export function useSesionesAuditoria() {
   const router = useRouter()
@@ -22,10 +23,30 @@ export function useSesionesAuditoria() {
 
   // Filtros
   const filtroSucursal = ref<number | ''>('')
+  const filtroAlcanceRol = ref<'CAJEROS_Y_ACTIVAS' | 'CAJEROS' | 'TODOS'>('CAJEROS_Y_ACTIVAS')
   const filtroSoloActivas = ref<string>('')
   const filtroFechaDesde = ref<string>('')
   const filtroFechaHasta = ref<string>('')
   const filtroTexto = ref<string>('')
+
+  function esCajero(s: SesionListadoDTO): boolean {
+    return (s.descripcionRol || '').trim().toLowerCase().includes('cajero')
+  }
+
+  const sesionesVisibles = computed(() => {
+    if (filtroAlcanceRol.value === 'TODOS') {
+      return sesiones.value
+    }
+    if (filtroAlcanceRol.value === 'CAJEROS') {
+      return sesiones.value.filter((s) => esCajero(s))
+    }
+    // Por defecto: Cajeros (activas o cerradas) + cualquier sesión actualmente en curso
+    return sesiones.value.filter((s) => esCajero(s) || Boolean(s.estaActiva))
+  })
+
+  const totalOcultasOtrosRoles = computed(() => {
+    return Math.max(0, sesiones.value.length - sesionesVisibles.value.length)
+  })
 
   // Modal para ver reporte vinculado
   const modalReporteVisible = ref(false)
@@ -59,7 +80,9 @@ export function useSesionesAuditoria() {
       }
       sesiones.value = await cajaService.listarSesiones(filtros)
     } catch (err: any) {
-      error.value = err.userMessage || 'Error al cargar auditoría de sesiones.'
+      const msgErr = err.userMessage || 'Error al cargar auditoría de sesiones.'
+      error.value = msgErr
+      toast.error(msgErr)
     } finally {
       cargando.value = false
     }
@@ -67,6 +90,7 @@ export function useSesionesAuditoria() {
 
   function limpiarFiltros() {
     filtroSucursal.value = ''
+    filtroAlcanceRol.value = 'CAJEROS_Y_ACTIVAS'
     filtroSoloActivas.value = ''
     filtroFechaDesde.value = ''
     filtroFechaHasta.value = ''
@@ -81,7 +105,9 @@ export function useSesionesAuditoria() {
     try {
       reporteDetalle.value = await cajaService.obtenerDetalleReporte(reporteId)
     } catch (err: any) {
-      error.value = err.userMessage || 'No se pudo cargar el reporte de arqueo.'
+      const msgErr = err.userMessage || 'No se pudo cargar el reporte de arqueo.'
+      error.value = msgErr
+      toast.error(msgErr)
     } finally {
       cargandoDetalle.value = false
     }
@@ -123,8 +149,11 @@ export function useSesionesAuditoria() {
     cargandoDetalle,
     error,
     sesiones,
+    sesionesVisibles,
+    totalOcultasOtrosRoles,
     sucursales,
     filtroSucursal,
+    filtroAlcanceRol,
     filtroSoloActivas,
     filtroFechaDesde,
     filtroFechaHasta,

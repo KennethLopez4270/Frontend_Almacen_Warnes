@@ -22,7 +22,7 @@ const isExpanded = computed(() => isHovered.value || isPinned.value)
 // Módulos abiertos en el acordeón
 const openModules = ref<Record<string, boolean>>({
   ventas: false,
-  inventario: true,
+  inventario: false,
   caja: false,
   administracion: false,
 })
@@ -59,9 +59,9 @@ const navModules: NavModule[] = [
     icon: 'inventario',
     roles: [1, 2, 3], // Cajero, Supervisor, Propietario
     items: [
-      { name: 'Lotes y Stock Físico', to: '/inventario' },
+      { name: 'Lotes y Stock Físico', to: '/inventario?tab=stock' },
       { name: 'Distribuidores y Acuerdos', to: '/inventario/proveedores' },
-      { name: 'Historial de Movimientos', to: '/inventario/kardex' },
+      { name: 'Historial de Movimientos', to: '/inventario?tab=kardex' },
     ],
   },
   {
@@ -95,30 +95,44 @@ const visibleModules = computed(() => {
   return navModules
     .filter((m) => m.roles.includes(userRol))
     .map((m) => {
-      // Supervisor solo puede ver Dashboard dentro de Administración
+      // Supervisor solo puede ver Dashboard, Auditoría de Sesiones (su sucursal) y Configuración (solo lectura)
       if (m.id === 'administracion' && userRol === 2) {
         return {
           ...m,
-          items: m.items.filter((it) => it.to === '/dashboard'),
+          items: m.items.filter(
+            (it) => it.to === '/dashboard' || it.to === '/admin/sesiones' || it.to === '/admin/configuracion'
+          ),
         }
       }
       return m
     })
 })
 
-// Abre automáticamente el módulo correspondiente a la ruta actual
+function sincronizarModuloActivo(path: string) {
+  for (const mod of navModules) {
+    const coincide = mod.items.some((item) => {
+      const itemPath = item.to.split('?')[0] ?? item.to
+      return itemPath === path || (itemPath !== '/' && path.startsWith(itemPath))
+    })
+    openModules.value[mod.id] = coincide
+  }
+}
+
+// Abre automáticamente solo el módulo correspondiente a la ruta actual
 watch(
   () => route.path,
   (newPath) => {
-    for (const mod of navModules) {
-      if (mod.items.some((item) => item.to === newPath || (item.to !== '/' && newPath.startsWith(item.to)))) {
-        openModules.value[mod.id] = true
-        break
-      }
-    }
+    sincronizarModuloActivo(newPath)
   },
   { immediate: true }
 )
+
+function handleMouseLeave() {
+  isHovered.value = false
+  if (!isPinned.value) {
+    sincronizarModuloActivo(route.path)
+  }
+}
 
 function toggleModule(moduleId: string) {
   if (!isExpanded.value) {
@@ -135,7 +149,7 @@ function toggleModule(moduleId: string) {
     class="sidebar-container"
     :class="{ 'is-expanded': isExpanded }"
     @mouseenter="isHovered = true"
-    @mouseleave="isHovered = false"
+    @mouseleave="handleMouseLeave"
   >
     <!-- 1. HEADER / LOGO DE MARCA -->
     <div class="sidebar-header">

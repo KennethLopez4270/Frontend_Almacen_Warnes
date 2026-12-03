@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { useLibroMayor } from './LibroMayorView'
+import TablePagination from '@/components/common/TablePagination.vue'
+import { usePagination } from '@/components/common/usePagination'
 
 const {
   authStore,
-  listaSucursales,
-  listaUsuarios,
+  usuariosSucursalActiva,
   mensajeExito,
   errorGeneral,
   esCajero,
@@ -49,6 +50,13 @@ const {
   formatearFechaHora,
   formatearDuracion,
 } = useLibroMayor()
+
+const {
+  paginaActual,
+  tamanioPagina,
+  totalRegistros,
+  itemsPaginados: reportesPaginados,
+} = usePagination(listaReportes, 10)
 </script>
 
 <template>
@@ -220,22 +228,8 @@ const {
             :disabled="esCajero"
           >
             <option :value="undefined">Todos los cajeros</option>
-            <option v-for="u in listaUsuarios" :key="u.usuarioId || u.usuario_id" :value="u.usuarioId || u.usuario_id">
+            <option v-for="u in usuariosSucursalActiva" :key="u.usuarioId || u.usuario_id" :value="u.usuarioId || u.usuario_id">
               {{ u.nombreCompleto || u.nombres + ' ' + u.apellidos }} ({{ u.usuario }})
-            </option>
-          </select>
-        </div>
-
-        <div class="form-group" style="margin-bottom: 0;">
-          <label class="form-label">Sucursal:</label>
-          <select
-            v-model="filtrosReportes.sucursalId"
-            class="form-select lm-input-compact"
-            :disabled="!esPropietario"
-          >
-            <option :value="undefined">Todas las sucursales</option>
-            <option v-for="s in listaSucursales" :key="s.sucursalId" :value="s.sucursalId">
-              {{ s.codigoInterno }} - {{ s.ciudad }}
             </option>
           </select>
         </div>
@@ -367,7 +361,7 @@ const {
             </tr>
 
             <tr
-              v-for="r in listaReportes"
+              v-for="r in reportesPaginados"
               :key="'rep-' + r.reporteId"
               :class="{ 'row-selected': selectedReporteIds.has(r.reporteId) }"
             >
@@ -438,6 +432,13 @@ const {
           </tbody>
         </table>
       </div>
+
+      <TablePagination
+        v-if="!cargandoReportes && listaReportes.length > 0"
+        v-model:paginaActual="paginaActual"
+        v-model:tamanioPagina="tamanioPagina"
+        :totalRegistros="totalRegistros"
+      />
     </div>
 
     <!-- MODAL DETALLE AUDITADO DEL REPORTE -->
@@ -776,27 +777,12 @@ const {
             <span>{{ errorGenerar }}</span>
           </div>
 
-          <!-- SUCURSAL -->
+          <!-- SUCURSAL FIJADA A LA SUCURSAL ACTIVA -->
           <div class="form-group" style="margin-bottom: 0;">
             <label class="form-label">
               Sucursal <span class="required">*</span>
             </label>
-            <select
-              v-if="esPropietario"
-              v-model="formGenerar.sucursalId"
-              class="form-select"
-              required
-            >
-              <option
-                v-for="s in listaSucursales"
-                :key="'gen-suc-' + s.sucursalId"
-                :value="s.sucursalId"
-              >
-                {{ s.ciudad }} ({{ s.codigoInterno }})
-              </option>
-            </select>
             <input
-              v-else
               type="text"
               class="form-control"
               :value="`${authStore.sucursalNombre || 'Sucursal Asignada'} (Suc. #${authStore.sucursalId || 1})`"

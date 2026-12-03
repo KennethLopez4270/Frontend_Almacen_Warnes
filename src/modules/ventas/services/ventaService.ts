@@ -66,10 +66,15 @@ export interface ProductoPOS {
 
 /** Un ítem del carrito que se envía al backend */
 export interface DetalleVentaDTO {
+  detalleVentaId?: number
   inventarioId: number
   productoId: number
+  nombreProducto?: string
+  codigoInterno?: string | null
+  codigoBarras?: string | null
   cantidad: number
   precioUnitario: number
+  subtotal?: number
 }
 
 /** Payload completo para registrar una venta (enviado cuando expiran los 5s) */

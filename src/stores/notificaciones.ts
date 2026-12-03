@@ -52,7 +52,12 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
     notificaciones.value.filter((n) => !n.leido)
   )
 
+  const notificacionesLeidas = computed(() =>
+    notificaciones.value.filter((n) => n.leido)
+  )
+
   const totalNoLeidas = computed(() => notificacionesNoLeidas.value.length)
+  const totalLeidas = computed(() => notificacionesLeidas.value.length)
 
   const tieneAlertas = computed(() => totalGeneral.value > 0)
   const tieneNoLeidas = computed(() => totalNoLeidas.value > 0)
@@ -63,38 +68,58 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
     notificaciones.value.some((n) => !n.leido && n.severidad === 'CRITICA')
   )
 
-  // Filtros por Tipos de Notificación (Grupo 10 de Conceptos o códigos string)
+  // Filtros por Tipos de Notificación (solo activas sin leer para la campana)
   const notificacionesStock = computed(() =>
     notificaciones.value.filter(
       (n) =>
-        n.tipoNotificacion === 1 ||
-        n.tipoNotificacion === 2 ||
-        n.tipoAlerta === 'STOCK_AGOTADO' ||
-        n.tipoAlerta === 'STOCK_BAJO'
+        !n.leido &&
+        (n.tipoNotificacion === 1 ||
+          n.tipoNotificacion === 2 ||
+          n.tipoNotificacion === 9 ||
+          n.tipoNotificacion === 10 ||
+          n.tipoAlerta === 'STOCK_AGOTADO' ||
+          n.tipoAlerta === 'STOCK_BAJO' ||
+          n.tipoAlerta === 'LOTE_PROXIMO_VENCER' ||
+          n.tipoAlerta === 'LOTE_VENCIDO')
     )
   )
 
   const notificacionesEspera = computed(() =>
     notificaciones.value.filter(
       (n) =>
-        n.tipoNotificacion === 3 ||
-        n.tipoNotificacion === 4 ||
-        n.tipoAlerta === 'SALA_ESPERA' ||
-        n.tipoAlerta === 'SALA_ESPERA_OBSERVADO'
+        !n.leido &&
+        (n.tipoNotificacion === 3 ||
+          n.tipoNotificacion === 4 ||
+          n.tipoAlerta === 'SALA_ESPERA' ||
+          n.tipoAlerta === 'SALA_ESPERA_OBSERVADO')
+    )
+  )
+
+  const notificacionesCaja = computed(() =>
+    notificaciones.value.filter(
+      (n) =>
+        !n.leido &&
+        (n.tipoNotificacion === 12 ||
+          n.tipoAlerta === 'DIFERENCIA_ARQUEO')
     )
   )
 
   const notificacionesSeguridad = computed(() =>
     notificaciones.value.filter(
       (n) =>
-        n.tipoNotificacion === 5 ||
-        n.tipoNotificacion === 6 ||
-        n.tipoNotificacion === 7 ||
-        n.tipoNotificacion === 8 ||
-        n.tipoAlerta === 'ACCESO_DASHBOARD' ||
-        n.tipoAlerta === 'ACCESO_DASHBOARD_APROBADO' ||
-        n.tipoAlerta === 'RECUPERACION_PASSWORD' ||
-        n.tipoAlerta === 'USUARIO_BLOQUEADO'
+        !n.leido &&
+        (n.tipoNotificacion === 5 ||
+          n.tipoNotificacion === 6 ||
+          n.tipoNotificacion === 7 ||
+          n.tipoNotificacion === 8 ||
+          n.tipoNotificacion === 11 ||
+          n.tipoNotificacion === 13 ||
+          n.tipoAlerta === 'ACCESO_DASHBOARD' ||
+          n.tipoAlerta === 'ACCESO_DASHBOARD_APROBADO' ||
+          n.tipoAlerta === 'RECUPERACION_PASSWORD' ||
+          n.tipoAlerta === 'USUARIO_BLOQUEADO' ||
+          n.tipoAlerta === 'TURNO_EXTENDIDO' ||
+          n.tipoAlerta === 'INTENTOS_FALLIDOS')
     )
   )
 
@@ -167,8 +192,17 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
     }
   }
 
+  function recalcularTotalesLocales(): void {
+    const noLeidas = notificaciones.value.filter((n) => !n.leido)
+    totalCriticas.value = noLeidas.filter((n) => n.severidad === 'CRITICA').length
+    totalAltas.value = noLeidas.filter((n) => n.severidad === 'ALTA').length
+    totalAdvertencias.value = noLeidas.filter((n) => n.severidad === 'ADVERTENCIA').length
+    totalInformativas.value = noLeidas.filter((n) => n.severidad === 'INFORMATIVA').length
+    totalGeneral.value = noLeidas.length
+  }
+
   /**
-   * Marca una notificación individual como leída en backend y reactivamente en local
+   * Marca una notificación individual como leída en backend y sincroniza con BD
    */
   async function marcarLeido(idNotificacion: string | number): Promise<void> {
     try {
@@ -182,6 +216,8 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
       item.leido = true
       item.fechaLeido = new Date().toISOString()
     }
+    recalcularTotalesLocales()
+    await cargarNotificaciones(true)
   }
 
   /**
@@ -201,6 +237,28 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
         n.fechaLeido = nowIso
       }
     })
+    recalcularTotalesLocales()
+    await cargarNotificaciones(true)
+  }
+
+  /**
+   * Elimina permanentemente una notificación marcada como leída
+   */
+  async function eliminarNotificacion(idNotificacion: string | number): Promise<void> {
+    await notificacionesService.eliminarNotificacion(idNotificacion, authStore.usuarioId)
+    notificaciones.value = notificaciones.value.filter(
+      (n) => String(n.idNotificacion) !== String(idNotificacion)
+    )
+    recalcularTotalesLocales()
+  }
+
+  /**
+   * Elimina permanentemente todas las notificaciones marcadas como leídas
+   */
+  async function eliminarTodasLeidas(): Promise<void> {
+    await notificacionesService.eliminarTodasLeidas(authStore.usuarioId)
+    notificaciones.value = notificaciones.value.filter((n) => !n.leido)
+    recalcularTotalesLocales()
   }
 
   /**
@@ -340,7 +398,9 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
 
     // Getters
     notificacionesNoLeidas,
+    notificacionesLeidas,
     totalNoLeidas,
+    totalLeidas,
     tieneAlertas,
     tieneNoLeidas,
     tieneCriticas,
@@ -348,12 +408,15 @@ export const useNotificacionesStore = defineStore('notificaciones', () => {
     tieneCriticasNoLeidas,
     notificacionesStock,
     notificacionesEspera,
+    notificacionesCaja,
     notificacionesSeguridad,
 
     // Actions
     cargarNotificaciones,
     marcarLeido,
     marcarTodasLeidas,
+    eliminarNotificacion,
+    eliminarTodasLeidas,
     crearNotificacion,
     iniciarPolling,
     detenerPolling,

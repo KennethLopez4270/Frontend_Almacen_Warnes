@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { useSesionesAuditoria } from './SesionesAuditoriaView'
+import TablePagination from '@/components/common/TablePagination.vue'
+import { usePagination } from '@/components/common/usePagination'
 
 const {
   authStore,
   cargando,
   cargandoDetalle,
   error,
-  sesiones,
+  sesionesVisibles,
+  totalOcultasOtrosRoles,
   sucursales,
   filtroSucursal,
+  filtroAlcanceRol,
   filtroSoloActivas,
   filtroFechaDesde,
   filtroFechaHasta,
@@ -22,6 +26,13 @@ const {
   formatearDuracion,
   formatearMonto,
 } = useSesionesAuditoria()
+
+const {
+  paginaActual,
+  tamanioPagina,
+  totalRegistros,
+  itemsPaginados: sesionesPaginadas,
+} = usePagination(sesionesVisibles, 10)
 </script>
 
 <template>
@@ -39,7 +50,9 @@ const {
           <div>
             <h1 class="page-title">Auditoría de Sesiones y Turnos</h1>
             <p class="page-subtitle">
-              Supervisión de jornadas laborales, control de inactividad y alertas de cierre sin arqueo
+              {{ authStore.isSupervisor
+                ? 'Supervisión de jornadas laborales y alertas de cierre en su sucursal asignada'
+                : 'Supervisión de jornadas laborales, control de inactividad y alertas de cierre sin arqueo' }}
             </p>
           </div>
         </div>
@@ -55,7 +68,7 @@ const {
     <div class="filter-card">
       <div class="filter-left" style="display: flex; gap: 0.75rem; align-items: center; flex-wrap: wrap;">
         <!-- Selector de Sucursal si es Propietario -->
-        <div v-if="authStore.isPropietario" class="form-group mb-0" style="min-width: 180px;">
+        <div v-if="authStore.isPropietario" style="min-width: 180px;">
           <select v-model="filtroSucursal" class="filter-select" @change="cargarSesiones">
             <option value="">Todas las sucursales</option>
             <option v-for="s in sucursales" :key="s.sucursalId" :value="s.sucursalId">
@@ -64,8 +77,19 @@ const {
           </select>
         </div>
 
+        <!-- Filtro Alcance por Rol (Por defecto: Cajeros y en curso) -->
+        <div style="min-width: 225px;">
+          <select v-model="filtroAlcanceRol" class="filter-select" title="Filtrar roles mostrados">
+            <option value="CAJEROS_Y_ACTIVAS">Cajeros y sesiones en curso</option>
+            <option value="CAJEROS">Solo Cajeros</option>
+            <option value="TODOS">
+              {{ authStore.isSupervisor ? 'Todos en mi sucursal (Caj. / Sup.)' : 'Todos los roles (Sup. / Prop.)' }}
+            </option>
+          </select>
+        </div>
+
         <!-- Filtro Estado de Sesión -->
-        <div class="form-group mb-0" style="min-width: 170px;">
+        <div style="min-width: 170px;">
           <select v-model="filtroSoloActivas" class="filter-select" @change="cargarSesiones">
             <option value="">Todas las sesiones</option>
             <option value="true">Turnos en Curso (Activas)</option>
@@ -74,7 +98,7 @@ const {
         </div>
 
         <!-- Filtro Fecha Desde -->
-        <div class="form-group mb-0">
+        <div>
           <input
             v-model="filtroFechaDesde"
             type="date"
@@ -85,7 +109,7 @@ const {
         </div>
 
         <!-- Filtro Fecha Hasta -->
-        <div class="form-group mb-0">
+        <div>
           <input
             v-model="filtroFechaHasta"
             type="date"
@@ -96,7 +120,7 @@ const {
         </div>
 
         <!-- Búsqueda rápida por usuario -->
-        <div class="search-box" style="max-width: 260px;">
+        <div class="search-box" style="min-width: 220px; max-width: 260px;">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="search-icon">
             <circle cx="11" cy="11" r="8"></circle>
             <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
@@ -128,16 +152,45 @@ const {
         <p class="cell-sub">Cargando auditoría de sesiones...</p>
       </div>
 
-      <div v-else-if="sesiones.length === 0" class="empty-state">
+      <div v-else-if="sesionesVisibles.length === 0" class="empty-state">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" class="empty-icon">
           <circle cx="12" cy="12" r="10"></circle>
           <polyline points="12 6 12 12 16 14"></polyline>
         </svg>
         <h3>No se encontraron sesiones registradas</h3>
-        <p class="cell-sub">No hay jornadas laborales que coincidan con los filtros de búsqueda.</p>
+        <p class="cell-sub">
+          No hay jornadas laborales que coincidan con los filtros seleccionados.
+          <template v-if="totalOcultasOtrosRoles > 0">
+            Hay {{ totalOcultasOtrosRoles }} sesión(es) cerrada(s) de Supervisor/Propietario oculta(s).
+          </template>
+        </p>
+        <button
+          v-if="totalOcultasOtrosRoles > 0 && filtroAlcanceRol !== 'TODOS'"
+          type="button"
+          class="btn-secondary mt-2"
+          style="margin-top: 0.75rem;"
+          @click="filtroAlcanceRol = 'TODOS'"
+        >
+          Ver también Supervisor y Propietario ({{ totalOcultasOtrosRoles }})
+        </button>
       </div>
 
       <div v-else class="table-responsive">
+        <div
+          v-if="totalOcultasOtrosRoles > 0"
+          style="display: flex; justify-content: space-between; align-items: center; padding: 0.55rem 1rem; background: var(--erp-bg-subtle, #f8fafc); border-bottom: 1px solid var(--erp-border-light); font-size: var(--erp-font-xs); color: var(--erp-text-muted);"
+        >
+          <span>
+            Mostrando únicamente sesiones de <strong>Cajeros</strong> y <strong>turnos en curso</strong> ({{ totalOcultasOtrosRoles }} sesión(es) cerrada(s) de Supervisor/Propietario ocultas).
+          </span>
+          <button
+            type="button"
+            class="btn-secondary btn-sm"
+            @click="filtroAlcanceRol = 'TODOS'"
+          >
+            Mostrar todos los roles
+          </button>
+        </div>
         <table class="data-table">
           <thead>
             <tr>
@@ -154,7 +207,7 @@ const {
           </thead>
           <tbody>
             <tr
-              v-for="s in sesiones"
+              v-for="s in sesionesPaginadas"
               :key="s.sesionId"
               :class="{ 'row-alert': s.alertaSinArqueo }"
             >
@@ -213,6 +266,13 @@ const {
             </tr>
           </tbody>
         </table>
+
+        <TablePagination
+          v-if="!cargando && sesionesVisibles.length > 0"
+          v-model:paginaActual="paginaActual"
+          v-model:tamanioPagina="tamanioPagina"
+          :totalRegistros="totalRegistros"
+        />
       </div>
     </div>
 
