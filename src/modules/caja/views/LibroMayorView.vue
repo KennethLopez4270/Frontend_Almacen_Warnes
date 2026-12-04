@@ -577,10 +577,28 @@ const {
                     <span class="text-xs text-muted">Diferencia de Caja:</span>
                     <span
                       class="kpi-badge font-mono"
-                      :class="Number(reporteDetalle.datosSnapshot.totalesArqueo.diferencia || 0) === 0 ? 'success' : Number(reporteDetalle.datosSnapshot.totalesArqueo.diferencia) > 0 ? 'warning' : 'danger'"
+                      :class="Math.round(Number(reporteDetalle.diferenciaArqueo ?? reporteDetalle.datosSnapshot.totalesArqueo.diferencia ?? 0) * 100) === 0 ? 'success' : Math.round(Number(reporteDetalle.diferenciaArqueo ?? reporteDetalle.datosSnapshot.totalesArqueo.diferencia ?? 0) * 100) > 0 ? 'warning' : 'danger'"
                     >
-                      {{ Number(reporteDetalle.datosSnapshot.totalesArqueo.diferencia || 0) > 0 ? '+' : '' }}{{ formatearMonto(reporteDetalle.datosSnapshot.totalesArqueo.diferencia) }}
+                      {{ Math.round(Number(reporteDetalle.diferenciaArqueo ?? reporteDetalle.datosSnapshot.totalesArqueo.diferencia ?? 0) * 100) > 0 ? '+' : '' }}{{ formatearMonto(reporteDetalle.diferenciaArqueo ?? reporteDetalle.datosSnapshot.totalesArqueo.diferencia ?? 0) }}
                     </span>
+                  </div>
+                </div>
+
+                <div
+                  v-if="reporteDetalle.montoBase !== null && reporteDetalle.montoBase !== undefined || reporteDetalle.montoFinal !== null && reporteDetalle.montoFinal !== undefined"
+                  style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; font-size: 0.8rem; background-color: #f8fafc; padding: 0.55rem 0.65rem; border-radius: var(--erp-radius-sm); margin-bottom: 0.5rem; border: 1px solid var(--erp-border-light);"
+                >
+                  <div>
+                    <span class="text-muted">Monto Inicial:</span>
+                    <strong class="font-mono" style="display: block;">{{ formatearMonto(reporteDetalle.montoBase ?? reporteDetalle.datosSnapshot.totalesArqueo.montoInicial) }}</strong>
+                  </div>
+                  <div>
+                    <span class="text-muted">Efectivo Esperado:</span>
+                    <strong class="font-mono" style="display: block; color: #0f766e;">{{ formatearMonto(reporteDetalle.datosSnapshot.totalesArqueo.efectivoEsperado) }}</strong>
+                  </div>
+                  <div>
+                    <span class="text-muted">Monto Final Declarado:</span>
+                    <strong class="font-mono" style="display: block; color: var(--erp-primary);">{{ reporteDetalle.montoFinal !== null && reporteDetalle.montoFinal !== undefined ? formatearMonto(reporteDetalle.montoFinal) : formatearMonto(reporteDetalle.datosSnapshot.totalesArqueo.montoFinal) }}</strong>
                   </div>
                 </div>
 

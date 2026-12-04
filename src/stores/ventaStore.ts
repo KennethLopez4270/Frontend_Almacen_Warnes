@@ -46,9 +46,13 @@ export const useVentaStore = defineStore('venta', () => {
   // COMPUTED
   // ====================================================================
 
-  const totalCarrito = computed(() =>
-    carrito.value.reduce((acc, item) => acc + item.precioUnitario * item.cantidad, 0)
-  )
+  const totalCarrito = computed(() => {
+    const cents = carrito.value.reduce(
+      (acc, item) => acc + Math.round((Number(item.precioUnitario) || 0) * 100) * (Number(item.cantidad) || 0),
+      0
+    )
+    return cents / 100
+  })
 
   const cantidadItemsCarrito = computed(() =>
     carrito.value.reduce((acc, item) => acc + item.cantidad, 0)

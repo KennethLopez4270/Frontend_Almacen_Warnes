@@ -52,6 +52,61 @@ export function useSesionesAuditoria() {
   const modalReporteVisible = ref(false)
   const reporteDetalle = ref<ReporteDetalleDTO | null>(null)
 
+  // Modal para asignar / editar monto inicial de caja (Opción A)
+  const modalMontoInicialVisible = ref(false)
+  const sesionParaMonto = ref<SesionListadoDTO | null>(null)
+  const montoInicialInput = ref<number>(0)
+  const guardandoMontoInicial = ref(false)
+  const errorMontoInicial = ref<string | null>(null)
+
+  function puedeGestionarMontoInicial(s: SesionListadoDTO): boolean {
+    if (!s.estaActiva || !esCajero(s)) return false
+    if (!(authStore.isSupervisor || authStore.isPropietario)) return false
+    if (authStore.isSupervisor && authStore.sucursalId && s.sucursalId !== authStore.sucursalId) {
+      return false
+    }
+    return true
+  }
+
+  function abrirModalMontoInicial(s: SesionListadoDTO) {
+    sesionParaMonto.value = s
+    errorMontoInicial.value = null
+    montoInicialInput.value =
+      s.montoInicial !== null && s.montoInicial !== undefined ? Number(s.montoInicial) : 0
+    modalMontoInicialVisible.value = true
+  }
+
+  function cerrarModalMontoInicial() {
+    modalMontoInicialVisible.value = false
+    sesionParaMonto.value = null
+    errorMontoInicial.value = null
+  }
+
+  async function guardarMontoInicial() {
+    if (!sesionParaMonto.value) return
+    const monto = Number(montoInicialInput.value)
+    if (Number.isNaN(monto) || monto < 0) {
+      errorMontoInicial.value = 'El monto inicial debe ser mayor o igual a Bs. 0.00.'
+      return
+    }
+
+    guardandoMontoInicial.value = true
+    errorMontoInicial.value = null
+    try {
+      await cajaService.asignarMontoInicial(sesionParaMonto.value.sesionId, monto)
+      toast.success(
+        `Monto inicial asignado (Bs. ${monto.toFixed(2)}) para @${sesionParaMonto.value.usuario}.`,
+        'Caja Habilitada'
+      )
+      cerrarModalMontoInicial()
+      await cargarSesiones()
+    } catch (err: any) {
+      errorMontoInicial.value = err.userMessage || 'No se pudo asignar el monto inicial.'
+    } finally {
+      guardandoMontoInicial.value = false
+    }
+  }
+
   async function cargarSucursales() {
     if (authStore.isPropietario) {
       try {
@@ -80,7 +135,7 @@ export function useSesionesAuditoria() {
       }
       sesiones.value = await cajaService.listarSesiones(filtros)
     } catch (err: any) {
-      const msgErr = err.userMessage || 'Error al cargar auditoría de sesiones.'
+      const msgErr = err.userMessage || 'Error al cargar control de turnos.'
       error.value = msgErr
       toast.error(msgErr)
     } finally {
@@ -160,6 +215,16 @@ export function useSesionesAuditoria() {
     filtroTexto,
     modalReporteVisible,
     reporteDetalle,
+    modalMontoInicialVisible,
+    sesionParaMonto,
+    montoInicialInput,
+    guardandoMontoInicial,
+    errorMontoInicial,
+    esCajero,
+    puedeGestionarMontoInicial,
+    abrirModalMontoInicial,
+    cerrarModalMontoInicial,
+    guardarMontoInicial,
     cargarSesiones,
     limpiarFiltros,
     verReporte,

@@ -50,9 +50,21 @@ import {
   imprimirRecibo,
   formatearPrecio,
   formatearCronometro,
+  cargandoEstadoCaja,
+  cajaHabilitada,
+  montoInicialCaja,
+  verificarEstadoCaja,
+  modalAutorizarCajaVisible,
+  autorizandoCaja,
+  errorAutorizacionCaja,
+  formAutorizacionCaja,
+  abrirModalAutorizarCaja,
+  cerrarModalAutorizarCaja,
+  autorizarAperturaCaja,
 } from './TerminalPOSView'
 
 onMounted(() => {
+  verificarEstadoCaja()
   enfocarInputBusqueda()
   iniciarWebSocketPOS()
 })
@@ -141,6 +153,41 @@ const METODOS = [
         </div>
       </div>
       <button type="button" class="btn-banner-close" title="Descartar aviso" @click="authStore.descartarBannerJornada">&times;</button>
+    </div>
+
+    <!-- BANNER / BLOQUEO DE APERTURA DE CAJA (MONTO INICIAL REQUERIDO) -->
+    <div
+      v-if="authStore.isCajero && !cargandoEstadoCaja && !cajaHabilitada"
+      style="display: flex; align-items: center; justify-content: space-between; gap: 1rem; flex-wrap: wrap; background: #fff7ed; border: 1.5px solid #fb923c; border-radius: 12px; padding: 0.95rem 1.2rem; margin-bottom: 1rem; color: #9a3412;"
+    >
+      <div style="display: flex; align-items: center; gap: 0.75rem;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 24px; height: 24px; flex-shrink: 0; color: #ea580c;">
+          <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+          <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+        </svg>
+        <div>
+          <strong style="display: block; font-size: 0.95rem;">Caja bloqueada: pendiente de monto inicial</strong>
+          <span style="font-size: 0.84rem;">
+            Para habilitar las ventas en este turno, un <strong>Supervisor</strong> o <strong>Propietario</strong> debe asignar el monto inicial de efectivo (puede ser Bs. 0.00).
+          </span>
+        </div>
+      </div>
+      <button
+        type="button"
+        class="btn-primary"
+        @click="abrirModalAutorizarCaja"
+      >
+        Autorizar Apertura de Caja
+      </button>
+    </div>
+
+    <div
+      v-else-if="authStore.isCajero && cajaHabilitada && montoInicialCaja !== null"
+      style="display: flex; align-items: center; justify-content: space-between; background: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 0.5rem 1rem; margin-bottom: 0.85rem; font-size: 0.84rem; color: #065f46;"
+    >
+      <span>
+        <strong>Caja habilitada:</strong> Fondo inicial asignado de <strong class="font-mono">{{ formatearPrecio(Number(montoInicialCaja)) }}</strong> para este turno.
+      </span>
     </div>
 
     <!-- ═══════════════════════════════════════════════════════════════
@@ -510,11 +557,11 @@ const METODOS = [
                 </div>
 
                 <!-- CAMBIO A DEVOLVER PROMINENTE -->
-                <div class="cambio-display-card" :class="{ 'cambio-display-card--active': montoRecibido && montoRecibido >= ventaStore.totalCarrito }">
+                <div class="cambio-display-card" :class="{ 'cambio-display-card--active': montoRecibido !== null && Math.round((montoRecibido || 0) * 100) >= Math.round(ventaStore.totalCarrito * 100) }">
                   <span class="cambio-title">Cambio a Devolver</span>
                   <strong class="cambio-monto">{{ formatearPrecio(cambio) }}</strong>
-                  <span v-if="montoRecibido && montoRecibido < ventaStore.totalCarrito" class="cambio-faltante">
-                    Faltan {{ formatearPrecio(ventaStore.totalCarrito - (montoRecibido || 0)) }}
+                  <span v-if="montoRecibido !== null && Math.round((montoRecibido || 0) * 100) < Math.round(ventaStore.totalCarrito * 100)" class="cambio-faltante">
+                    Faltan {{ formatearPrecio((Math.round(ventaStore.totalCarrito * 100) - Math.round((montoRecibido || 0) * 100)) / 100) }}
                   </span>
                 </div>
               </div>
@@ -580,7 +627,7 @@ const METODOS = [
               <button
                 type="button"
                 class="btn-primary btn-confirmar-venta"
-                :disabled="ventaStore.carritoVacio || ventaStore.carrito.some(i => i.stockDisponible <= 0 || i.cantidad > i.stockDisponible)"
+                :disabled="!cajaHabilitada || ventaStore.carritoVacio || ventaStore.carrito.some(i => i.stockDisponible <= 0 || i.cantidad > i.stockDisponible)"
                 @click="abrirModalConfirmar"
               >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-action-icon">
@@ -786,6 +833,94 @@ const METODOS = [
           </div>
         </template>
 
+      </div>
+    </div>
+
+    <!-- ═══════════════════════════════════════════════════════════════
+         MODAL: AUTORIZACIÓN DE SUPERVISOR PARA MONTO INICIAL EN CAJA
+    ═══════════════════════════════════════════════════════════════ -->
+    <div v-if="modalAutorizarCajaVisible" class="modal-backdrop" @click.self="cerrarModalAutorizarCaja">
+      <div class="modal-card modal-card-sm" style="max-width: 440px;">
+        <div class="modal-header">
+          <div class="modal-title-with-icon">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="title-svg primary">
+              <rect x="3" y="11" width="18" height="11" rx="2" ry="2"></rect>
+              <path d="M7 11V7a5 5 0 0 1 10 0v4"></path>
+            </svg>
+            <h3 class="modal-title">Habilitar Caja — Monto Inicial</h3>
+          </div>
+          <button type="button" class="btn-close-modal" @click="cerrarModalAutorizarCaja">&times;</button>
+        </div>
+
+        <form @submit.prevent="autorizarAperturaCaja">
+          <div class="modal-form" style="display: flex; flex-direction: column; gap: 0.85rem;">
+            <p class="cell-sub" style="margin: 0; line-height: 1.45;">
+              Un <strong>Supervisor</strong> (de esta sucursal) o <strong>Propietario</strong> debe ingresar sus credenciales y el monto inicial con el que inicia el turno. La sesión del cajero se mantendrá activa.
+            </p>
+
+            <div v-if="errorAutorizacionCaja" class="alert alert-danger" style="margin: 0;">
+              <span>{{ errorAutorizacionCaja }}</span>
+            </div>
+
+            <div class="form-group mb-0">
+              <label class="form-label">Usuario Supervisor / Propietario</label>
+              <input
+                v-model="formAutorizacionCaja.usuario"
+                type="text"
+                class="form-control"
+                placeholder="Ej. supervisor1"
+                autocomplete="off"
+                required
+              />
+            </div>
+
+            <div class="form-group mb-0">
+              <label class="form-label">Contraseña del Autorizador</label>
+              <input
+                v-model="formAutorizacionCaja.password"
+                type="password"
+                class="form-control"
+                placeholder="••••••••"
+                autocomplete="new-password"
+                required
+              />
+            </div>
+
+            <div class="form-group mb-0">
+              <label class="form-label">Monto Inicial en Caja (Bs.)</label>
+              <input
+                v-model.number="formAutorizacionCaja.montoInicial"
+                type="number"
+                class="form-control"
+                min="0"
+                step="0.01"
+                placeholder="0.00"
+                required
+              />
+              <span class="cell-sub" style="display: block; margin-top: 0.25rem;">
+                Puede iniciar con Bs. 0.00 si la gaveta comienza vacía.
+              </span>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn-secondary"
+              :disabled="autorizandoCaja"
+              @click="cerrarModalAutorizarCaja"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              class="btn-primary"
+              :disabled="autorizandoCaja"
+            >
+              {{ autorizandoCaja ? 'Autorizando...' : 'Autorizar y Habilitar Caja' }}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
 

@@ -83,6 +83,15 @@ export interface LoginResponseDTO {
   mensaje: string
 }
 
+export interface SupervisorAuthResponseDTO {
+  token: string
+  usuarioId: number
+  usuario: string
+  nombreCompleto: string
+  rolId: number
+  sucursalId: number
+}
+
 export interface SolicitarRecuperacionDTO {
   usuario: string
 }
@@ -207,6 +216,14 @@ export const seguridadService = {
   // --- AUTH / LOGIN ---
   async login(credenciales: LoginRequestDTO): Promise<LoginResponseDTO> {
     const response = await apiSeguridad.post<LoginResponseDTO>('/auth/login', credenciales)
+    return response.data
+  },
+
+  async verificarSupervisor(credenciales: LoginRequestDTO): Promise<SupervisorAuthResponseDTO> {
+    const response = await apiSeguridad.post<SupervisorAuthResponseDTO>(
+      '/auth/verificar-supervisor',
+      credenciales
+    )
     return response.data
   },
 

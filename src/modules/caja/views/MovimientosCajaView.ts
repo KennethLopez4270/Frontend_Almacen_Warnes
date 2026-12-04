@@ -51,7 +51,7 @@ export function useMovimientosCaja() {
     sucursalId: null,
     monto: 0,
     tipoMovimiento: 1, // 1=Entrada, 2=Salida
-    metodoMovimiento: 1, // 1=Efectivo, 2=QR, 3=Tarjeta, 4=Mixto, 5=Otro
+    metodoMovimiento: 1, // 1=Efectivo, 2=QR, 3=Tarjeta, 5=Otro
     detalle: '',
     consolidarDirecto: false,
   })
@@ -67,7 +67,6 @@ export function useMovimientosCaja() {
     { id: 1, label: 'Efectivo' },
     { id: 2, label: 'QR' },
     { id: 3, label: 'Tarjeta' },
-    { id: 4, label: 'Mixto' },
     { id: 5, label: 'Otro' },
   ]
 

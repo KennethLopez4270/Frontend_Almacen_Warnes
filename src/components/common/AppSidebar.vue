@@ -83,7 +83,7 @@ const navModules: NavModule[] = [
     items: [
       { name: 'Dashboard Ejecutivo', to: '/dashboard' },
       { name: 'Gestión de Usuarios', to: '/admin/usuarios' },
-      { name: 'Auditoría de Sesiones', to: '/admin/sesiones' },
+      { name: 'Control de Turnos', to: '/admin/sesiones' },
       { name: 'Configuración del ERP', to: '/admin/configuracion' },
     ],
   },

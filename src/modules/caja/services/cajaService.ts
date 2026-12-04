@@ -17,9 +17,11 @@ const apiCaja = axios.create({
 instalarInterceptorSesion(apiCaja)
 
 apiCaja.interceptors.request.use((config) => {
-  const token = localStorage.getItem('tw_jwt_token')
-  if (token && config.headers) {
-    config.headers.Authorization = `Bearer ${token}`
+  if (config.headers && !config.headers.Authorization) {
+    const token = localStorage.getItem('tw_jwt_token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
   }
   return config
 })
@@ -54,6 +56,9 @@ export interface SesionDTO {
   usuarioId: number
   horaSesionAbierta: string
   minutosTranscurridos: number
+  montoInicial?: number | null
+  cajaHabilitada?: boolean
+  conteoVentas?: number
 }
 
 export interface SesionListadoDTO {
@@ -71,6 +76,10 @@ export interface SesionListadoDTO {
   reporteId?: number | null
   estadoArqueo: string
   alertaSinArqueo: boolean
+  montoInicial?: number | null
+  cajaHabilitada?: boolean
+  conteoVentas?: number
+  habilitadoPorNombre?: string | null
 }
 
 export interface FiltrosSesiones {
@@ -148,6 +157,8 @@ export interface ArqueoResumenTurnoDTO {
   sesionId: number
   sucursalId: number
   horaInicioTurno: string
+  montoInicial?: number | null
+  cajaHabilitada?: boolean
   conteoVentas: number
   totalVentasEfectivo: number
   totalVentasQr: number
@@ -155,6 +166,9 @@ export interface ArqueoResumenTurnoDTO {
   totalVentasGeneral: number
   totalMovimientosEntrada: number
   totalMovimientosSalida: number
+  totalMovimientosEntradaEfectivo?: number
+  totalMovimientosSalidaEfectivo?: number
+  efectivoEsperadoCaja?: number
   cantidadMovimientos: number
   requiereArqueo: boolean
   movimientosDetalle: ItemMovimientoTurno[]
@@ -162,14 +176,16 @@ export interface ArqueoResumenTurnoDTO {
 }
 
 export interface PartidaArqueoDTO {
-  tipo: number // Grupo 4: 1=Efectivo, 2=QR, 3=Tarjeta, 4=Mixto, 5=Otro
+  tipo: number // Grupo 4: 1=Efectivo, 2=QR, 3=Tarjeta, 5=Otro
   monto: number
   descripcion: string
+  esSistema?: boolean
 }
 
 export interface RegistrarArqueoDTO {
   sesionId?: number
   montoBase?: number | null
+  montoFinal: number
   datosSnapshot?: Record<string, any>
   entradas: PartidaArqueoDTO[]
   salidas: PartidaArqueoDTO[]
@@ -185,6 +201,8 @@ export interface ReporteListadoDTO {
   fechaInicio: string
   fechaFin: string
   montoBase?: number | null
+  montoFinal?: number | null
+  diferenciaArqueo?: number | null
   montoEntradas: number
   montoSalidas: number
   utilidad: number
@@ -203,6 +221,8 @@ export interface ReporteDetalleDTO {
   fechaInicio: string
   fechaFin: string
   montoBase?: number | null
+  montoFinal?: number | null
+  diferenciaArqueo?: number | null
   montoEntradas: number
   montoSalidas: number
   utilidad: number
@@ -268,6 +288,18 @@ export const cajaService = {
 
   async listarSesiones(filtros: FiltrosSesiones = {}): Promise<SesionListadoDTO[]> {
     const res = await apiCaja.get<SesionListadoDTO[]>('/sesiones', { params: filtros })
+    return res.data
+  },
+
+  async asignarMontoInicial(
+    sesionId: number,
+    montoInicial: number,
+    supervisorToken?: string
+  ): Promise<{ mensaje: string; sesionId: number; montoInicial: number; conteoVentas: number }> {
+    const config = supervisorToken
+      ? { headers: { Authorization: `Bearer ${supervisorToken}` } }
+      : undefined
+    const res = await apiCaja.post(`/sesiones/${sesionId}/monto-inicial`, { montoInicial }, config)
     return res.data
   },
 

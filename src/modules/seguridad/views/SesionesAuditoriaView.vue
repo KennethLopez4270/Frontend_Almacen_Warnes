@@ -19,6 +19,16 @@ const {
   filtroTexto,
   modalReporteVisible,
   reporteDetalle,
+  modalMontoInicialVisible,
+  sesionParaMonto,
+  montoInicialInput,
+  guardandoMontoInicial,
+  errorMontoInicial,
+  esCajero,
+  puedeGestionarMontoInicial,
+  abrirModalMontoInicial,
+  cerrarModalMontoInicial,
+  guardarMontoInicial,
   cargarSesiones,
   limpiarFiltros,
   verReporte,
@@ -48,11 +58,11 @@ const {
             </svg>
           </div>
           <div>
-            <h1 class="page-title">Auditoría de Sesiones y Turnos</h1>
+            <h1 class="page-title">Control de Turnos</h1>
             <p class="page-subtitle">
               {{ authStore.isSupervisor
-                ? 'Supervisión de jornadas laborales y alertas de cierre en su sucursal asignada'
-                : 'Supervisión de jornadas laborales, control de inactividad y alertas de cierre sin arqueo' }}
+                ? 'Supervisión de jornadas laborales, montos iniciales y cierres en su sucursal asignada'
+                : 'Supervisión de jornadas laborales, montos iniciales, inactividad y alertas de cierre' }}
             </p>
           </div>
         </div>
@@ -149,7 +159,7 @@ const {
     <div class="table-container">
       <div v-if="cargando" class="empty-state" style="padding: 3rem 1rem;">
         <div class="spinner-small" style="width: 32px; height: 32px; margin: 0 auto 0.75rem; border: 3px solid #e2e8f0; border-top-color: var(--erp-primary); border-radius: 50%; animation: spin 0.8s linear infinite;"></div>
-        <p class="cell-sub">Cargando auditoría de sesiones...</p>
+        <p class="cell-sub">Cargando control de turnos...</p>
       </div>
 
       <div v-else-if="sesionesVisibles.length === 0" class="empty-state">
@@ -201,8 +211,10 @@ const {
               <th style="width: 165px;">Apertura</th>
               <th style="width: 165px;">Cierre</th>
               <th style="width: 110px;">Duración</th>
+              <th style="width: 155px;">Monto Inicial / Caja</th>
+              <th style="width: 170px;">Habilitado por</th>
               <th style="width: 220px;">Estado de Arqueo</th>
-              <th style="width: 130px; text-align: center;">Acción</th>
+              <th style="width: 165px; text-align: center;">Acción</th>
             </tr>
           </thead>
           <tbody>
@@ -233,6 +245,27 @@ const {
               </td>
               <td class="cell-sub font-mono">{{ formatearDuracion(s.duracionSesion) }}</td>
               <td>
+                <template v-if="esCajero(s)">
+                  <div v-if="s.cajaHabilitada && s.montoInicial !== null && s.montoInicial !== undefined">
+                    <span class="kpi-badge success font-mono">{{ formatearMonto(s.montoInicial) }}</span>
+                    <div class="cell-sub" style="margin-top: 2px;">
+                      {{ s.conteoVentas || 0 }} venta(s)
+                    </div>
+                  </div>
+                  <span v-else-if="s.estaActiva" class="kpi-badge warning">
+                    Pendiente apertura
+                  </span>
+                  <span v-else class="cell-sub">&mdash;</span>
+                </template>
+                <span v-else class="cell-sub">No aplica</span>
+              </td>
+              <td>
+                <span v-if="esCajero(s) && s.habilitadoPorNombre" class="cell-sub">
+                  {{ s.habilitadoPorNombre }}
+                </span>
+                <span v-else class="cell-sub">&mdash;</span>
+              </td>
+              <td>
                 <!-- Alerta destacada en rojo si cerró con ventas sin arqueo -->
                 <span v-if="s.alertaSinArqueo" class="status-badge baja">
                   Alerta: Cerrada sin arqueo (con actividad)
@@ -248,20 +281,42 @@ const {
                 </span>
               </td>
               <td style="text-align: center;">
-                <button
-                  v-if="s.reporteId"
-                  type="button"
-                  class="btn-secondary btn-sm"
-                  title="Ver Reporte de Arqueo generado"
-                  @click="verReporte(s.reporteId)"
-                >
-                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon">
-                    <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
-                    <circle cx="12" cy="12" r="3"></circle>
-                  </svg>
-                  Ver Arqueo
-                </button>
-                <span v-else class="cell-sub">&mdash;</span>
+                <div style="display: flex; gap: 0.4rem; justify-content: center; flex-wrap: wrap;">
+                  <button
+                    v-if="puedeGestionarMontoInicial(s) && (s.conteoVentas || 0) === 0"
+                    type="button"
+                    class="btn-primary btn-sm"
+                    :title="s.cajaHabilitada ? 'Modificar monto inicial antes de la primera venta' : 'Asignar monto inicial para habilitar POS'"
+                    @click="abrirModalMontoInicial(s)"
+                  >
+                    {{ s.cajaHabilitada ? 'Editar Monto' : 'Asignar Fondo' }}
+                  </button>
+                  <span
+                    v-else-if="puedeGestionarMontoInicial(s) && (s.conteoVentas || 0) > 0"
+                    class="kpi-badge neutral"
+                    title="El cajero ya registró ventas; cualquier ajuste posterior debe registrarse en Movimientos de Caja"
+                  >
+                    Bloqueado (con ventas)
+                  </span>
+
+                  <button
+                    v-if="s.reporteId"
+                    type="button"
+                    class="btn-secondary btn-sm"
+                    title="Ver Reporte de Arqueo generado"
+                    @click="verReporte(s.reporteId)"
+                  >
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" class="btn-icon">
+                      <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path>
+                      <circle cx="12" cy="12" r="3"></circle>
+                    </svg>
+                    Ver Arqueo
+                  </button>
+                  <span
+                    v-if="!s.reporteId && !puedeGestionarMontoInicial(s)"
+                    class="cell-sub"
+                  >&mdash;</span>
+                </div>
               </td>
             </tr>
           </tbody>
@@ -304,16 +359,36 @@ const {
                 <div class="cell-bold">{{ reporteDetalle.codigoSucursal }}</div>
               </div>
               <div>
+                <span class="cell-sub">Monto Inicial:</span>
+                <strong class="font-mono" style="display: block;">{{ formatearMonto(reporteDetalle.montoBase) }}</strong>
+              </div>
+              <div>
+                <span class="cell-sub">Monto Final Efectivo:</span>
+                <strong class="font-mono" style="display: block; color: var(--erp-primary);">
+                  {{ reporteDetalle.montoFinal !== null && reporteDetalle.montoFinal !== undefined ? formatearMonto(reporteDetalle.montoFinal) : 'N/A' }}
+                </strong>
+              </div>
+              <div>
+                <span class="cell-sub">Diferencia de Arqueo:</span>
+                <strong
+                  class="font-mono"
+                  style="display: block;"
+                  :class="Math.round(Number(reporteDetalle.diferenciaArqueo ?? 0) * 100) === 0 ? 'text-success' : 'text-danger'"
+                >
+                  {{ reporteDetalle.diferenciaArqueo !== null && reporteDetalle.diferenciaArqueo !== undefined ? `${Math.round(Number(reporteDetalle.diferenciaArqueo) * 100) > 0 ? '+' : ''}${formatearMonto(reporteDetalle.diferenciaArqueo)}` : 'N/A' }}
+                </strong>
+              </div>
+              <div>
                 <span class="cell-sub">Total Entradas:</span>
-                <strong class="text-success font-mono">{{ formatearMonto(reporteDetalle.montoEntradas) }}</strong>
+                <strong class="text-success font-mono" style="display: block;">{{ formatearMonto(reporteDetalle.montoEntradas) }}</strong>
               </div>
               <div>
                 <span class="cell-sub">Total Salidas:</span>
-                <strong class="text-danger font-mono">{{ formatearMonto(reporteDetalle.montoSalidas) }}</strong>
+                <strong class="text-danger font-mono" style="display: block;">{{ formatearMonto(reporteDetalle.montoSalidas) }}</strong>
               </div>
               <div>
                 <span class="cell-sub">Utilidad / Saldo:</span>
-                <strong class="text-primary font-mono">{{ formatearMonto(reporteDetalle.utilidad) }}</strong>
+                <strong class="text-primary font-mono" style="display: block;">{{ formatearMonto(reporteDetalle.utilidad) }}</strong>
               </div>
             </div>
 
@@ -385,6 +460,64 @@ const {
         <div class="modal-footer">
           <button type="button" class="btn-secondary" @click="modalReporteVisible = false">Cerrar</button>
         </div>
+      </div>
+    </div>
+
+    <!-- MODAL ASIGNAR / EDITAR MONTO INICIAL DE CAJA (OPCIÓN A) -->
+    <div v-if="modalMontoInicialVisible && sesionParaMonto" class="modal-backdrop" @click.self="cerrarModalMontoInicial">
+      <div class="modal-card modal-card-sm" style="max-width: 440px;">
+        <div class="modal-header">
+          <h3 class="modal-title">
+            {{ sesionParaMonto.cajaHabilitada ? 'Editar Monto Inicial de Caja' : 'Asignar Monto Inicial de Caja' }}
+          </h3>
+          <button type="button" class="btn-close-modal" @click="cerrarModalMontoInicial">&times;</button>
+        </div>
+
+        <form @submit.prevent="guardarMontoInicial">
+          <div class="modal-body" style="display: flex; flex-direction: column; gap: 0.85rem;">
+            <p class="cell-sub" style="margin: 0; line-height: 1.45;">
+              Cajero: <strong>{{ sesionParaMonto.nombreCompleto || sesionParaMonto.usuario }}</strong> (@{{ sesionParaMonto.usuario }}) &bull; Sucursal <strong>{{ sesionParaMonto.codigoSucursal || '-' }}</strong>
+            </p>
+
+            <div v-if="errorMontoInicial" class="alert alert-danger" style="margin: 0;">
+              <span>{{ errorMontoInicial }}</span>
+            </div>
+
+            <div class="form-group mb-0">
+              <label class="form-label">Monto Inicial en Efectivo (Bs.)</label>
+              <input
+                v-model.number="montoInicialInput"
+                type="number"
+                class="form-control"
+                min="0"
+                step="0.01"
+                placeholder="0.00"
+                required
+              />
+              <span class="cell-sub" style="display: block; margin-top: 0.25rem;">
+                Se admite iniciar en Bs. 0.00. Podrá editarse mientras el cajero tenga 0 ventas en este turno.
+              </span>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button
+              type="button"
+              class="btn-secondary"
+              :disabled="guardandoMontoInicial"
+              @click="cerrarModalMontoInicial"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              class="btn-primary"
+              :disabled="guardandoMontoInicial"
+            >
+              {{ guardandoMontoInicial ? 'Guardando...' : 'Guardar Monto Inicial' }}
+            </button>
+          </div>
+        </form>
       </div>
     </div>
 

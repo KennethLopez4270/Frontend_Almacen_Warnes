@@ -12,6 +12,8 @@ import {
 } from '../services/posWebSocketService'
 import { useVentaStore } from '@/stores/ventaStore'
 import { useAuthStore } from '@/stores/auth'
+import { cajaService, type SesionDTO } from '@/modules/caja/services/cajaService'
+import { seguridadService } from '@/modules/seguridad/services/seguridadService'
 
 // ====================================================================
 // STORES
@@ -19,6 +21,108 @@ import { useAuthStore } from '@/stores/auth'
 
 export const ventaStore = useVentaStore()
 export const authStore = useAuthStore()
+
+// ====================================================================
+// ESTADO DE APERTURA DE CAJA (MONTO INICIAL REQUERIDO PARA CAJERO)
+// ====================================================================
+
+export const sesionActivaCaja = ref<SesionDTO | null>(null)
+export const cargandoEstadoCaja = ref(false)
+export const cajaHabilitada = computed(
+  () => !authStore.isCajero || Boolean(sesionActivaCaja.value?.cajaHabilitada)
+)
+export const montoInicialCaja = computed(() => sesionActivaCaja.value?.montoInicial ?? null)
+
+export const modalAutorizarCajaVisible = ref(false)
+export const autorizandoCaja = ref(false)
+export const errorAutorizacionCaja = ref<string | null>(null)
+export const formAutorizacionCaja = reactive({
+  usuario: '',
+  password: '',
+  montoInicial: 0,
+})
+
+export async function verificarEstadoCaja() {
+  if (!authStore.isCajero) {
+    sesionActivaCaja.value = null
+    return
+  }
+  cargandoEstadoCaja.value = true
+  try {
+    sesionActivaCaja.value = await cajaService.obtenerSesionActiva()
+  } catch (err) {
+    console.warn('No se pudo verificar el estado de apertura de caja:', err)
+  } finally {
+    cargandoEstadoCaja.value = false
+  }
+}
+
+export function abrirModalAutorizarCaja() {
+  errorAutorizacionCaja.value = null
+  formAutorizacionCaja.password = ''
+  if (sesionActivaCaja.value?.montoInicial !== null && sesionActivaCaja.value?.montoInicial !== undefined) {
+    formAutorizacionCaja.montoInicial = Number(sesionActivaCaja.value.montoInicial)
+  } else {
+    formAutorizacionCaja.montoInicial = 0
+  }
+  modalAutorizarCajaVisible.value = true
+}
+
+export function cerrarModalAutorizarCaja() {
+  modalAutorizarCajaVisible.value = false
+  errorAutorizacionCaja.value = null
+  formAutorizacionCaja.password = ''
+}
+
+export async function autorizarAperturaCaja() {
+  errorAutorizacionCaja.value = null
+
+  if (!formAutorizacionCaja.usuario.trim() || !formAutorizacionCaja.password) {
+    errorAutorizacionCaja.value = 'Debe ingresar el usuario y la contraseña del Supervisor o Propietario.'
+    return
+  }
+  const monto = Number(formAutorizacionCaja.montoInicial)
+  if (Number.isNaN(monto) || monto < 0) {
+    errorAutorizacionCaja.value = 'El monto inicial debe ser un número mayor o igual a Bs. 0.00.'
+    return
+  }
+
+  autorizandoCaja.value = true
+  try {
+    if (!sesionActivaCaja.value?.sesionId) {
+      sesionActivaCaja.value = await cajaService.obtenerSesionActiva()
+    }
+    if (!sesionActivaCaja.value?.sesionId) {
+      errorAutorizacionCaja.value = 'No se detectó una sesión activa de cajero para habilitar.'
+      return
+    }
+
+    // 1. Validar credenciales y obtener token JWT efímero SIN alterar localStorage del cajero
+    const authSup = await seguridadService.verificarSupervisor({
+      usuario: formAutorizacionCaja.usuario.trim(),
+      password: formAutorizacionCaja.password,
+    })
+
+    // 2. Enviar el monto inicial autorizado usando el token JWT del supervisor únicamente en esta petición
+    await cajaService.asignarMontoInicial(sesionActivaCaja.value.sesionId, monto, authSup.token)
+
+    // 3. Refrescar el estado de la sesión del cajero manteniendo intacto su JWT en localStorage
+    await verificarEstadoCaja()
+
+    cerrarModalAutorizarCaja()
+    agregarToast(
+      'success',
+      `Caja habilitada con monto inicial de Bs. ${monto.toFixed(2)} (Autorizó: @${authSup.usuario}).`,
+      'Apertura Confirmada'
+    )
+    enfocarInputBusqueda()
+  } catch (err: any) {
+    errorAutorizacionCaja.value =
+      err.userMessage || 'No se pudo autorizar el monto inicial. Verifica las credenciales.'
+  } finally {
+    autorizandoCaja.value = false
+  }
+}
 
 // ====================================================================
 // GESTIÓN DE CLIENTES / FACTURACIÓN (UBICADO ARRIBA DEL BUSCADOR)
@@ -245,6 +349,16 @@ export async function manejarKeydownBusqueda(event: KeyboardEvent) {
           ? seleccionado.precioDescuento
           : seleccionado.precioVenta
 
+        if (!cajaHabilitada.value) {
+          agregarToast(
+            'warning',
+            'La caja aún no tiene monto inicial asignado. Solicita autorización a un Supervisor.',
+            'Caja pendiente de apertura'
+          )
+          abrirModalAutorizarCaja()
+          return
+        }
+
         _agregarProductoAlCarrito(seleccionado, precio)
         criterioBusqueda.value = ''
         resultadosBusqueda.value = []
@@ -303,6 +417,15 @@ export const elegirPrecioNormal = elegirLoteNormal
 export const elegirPrecioDescuento = elegirLoteOferta
 
 export function seleccionarProducto(producto: ProductoPOS) {
+  if (!cajaHabilitada.value) {
+    agregarToast(
+      'warning',
+      'La caja aún no tiene monto inicial asignado. Solicita autorización a un Supervisor.',
+      'Caja pendiente de apertura'
+    )
+    abrirModalAutorizarCaja()
+    return
+  }
   if (producto.stockDisponible <= 0) {
     agregarToast('error', `"${producto.nombreProducto}" no tiene stock disponible.`, 'Stock 0')
     return
@@ -352,18 +475,25 @@ export const mixtoTarjeta = ref(0)
 export const confirmadoQR = ref(false)
 export const confirmadoTarjeta = ref(false)
 
+const toCents = (val?: number | null) => Math.round((Number(val) || 0) * 100)
+const round2 = (val: number) => Math.round((Number(val) || 0) * 100) / 100
+
 export const cambio = computed(() => {
   if (metodoSeleccionado.value === 1 && montoRecibido.value !== null) {
-    const c = montoRecibido.value - ventaStore.totalCarrito
-    return c > 0 ? c : 0
+    const diffCents = toCents(montoRecibido.value) - toCents(ventaStore.totalCarrito)
+    return diffCents > 0 ? diffCents / 100 : 0
   }
   return 0
 })
 
-export const sumaMixto = computed(() => mixtoEfectivo.value + mixtoQr.value + mixtoTarjeta.value)
+export const sumaMixto = computed(
+  () => (toCents(mixtoEfectivo.value) + toCents(mixtoQr.value) + toCents(mixtoTarjeta.value)) / 100
+)
 
-export const mixtoValido = computed(() =>
-  Math.abs(sumaMixto.value - ventaStore.totalCarrito) < 0.01
+export const mixtoValido = computed(
+  () =>
+    toCents(mixtoEfectivo.value) + toCents(mixtoQr.value) + toCents(mixtoTarjeta.value) ===
+    toCents(ventaStore.totalCarrito)
 )
 
 export function setMontoRecibido(monto: number) {
@@ -441,6 +571,16 @@ export function procesarEventoStockWebSocket(evento: EventoStockWebSocket) {
 export const modalConfirmarVisible = ref(false)
 
 export function abrirModalConfirmar() {
+  if (!cajaHabilitada.value) {
+    agregarToast(
+      'warning',
+      'La caja no está habilitada. Un supervisor o propietario debe ingresar el monto inicial.',
+      'Caja bloqueada'
+    )
+    abrirModalAutorizarCaja()
+    return
+  }
+
   if (ventaStore.carritoVacio) {
     agregarToast('info', 'El carrito está vacío. Agrega productos antes de cobrar.')
     return
@@ -470,9 +610,9 @@ export function abrirModalConfirmar() {
 
   const total = ventaStore.totalCarrito
 
-  // Validaciones según el método de pago elegido
+  // Validaciones según el método de pago elegido (exactitud al centavo, sin tolerancia)
   if (metodoSeleccionado.value === 1) {
-    if (!montoRecibido.value || montoRecibido.value < total) {
+    if (montoRecibido.value === null || toCents(montoRecibido.value) < toCents(total)) {
       agregarToast('error', 'El monto recibido en efectivo debe ser mayor o igual al total a pagar.', 'Monto insuficiente')
       return
     }
@@ -503,6 +643,17 @@ export function cerrarModalConfirmar() {
  * Ejecuta el registro definitivo de la venta en el backend.
  */
 export async function ejecutarRegistroVenta() {
+  if (!cajaHabilitada.value) {
+    agregarToast(
+      'error',
+      'La caja aún no está habilitada con monto inicial.',
+      'Operación bloqueada'
+    )
+    modalConfirmarVisible.value = false
+    abrirModalAutorizarCaja()
+    return
+  }
+
   const total = ventaStore.totalCarrito
   const sucursalId = authStore.sucursalId
   const usuarioId = authStore.usuarioId
@@ -524,32 +675,33 @@ export async function ejecutarRegistroVenta() {
     }
   }
 
+  const totalExacto = round2(total)
   const payload: RegistrarVentaDTO = {
     sucursalId,
     usuarioId,
     clienteId,
     metodoVenta: metodoSeleccionado.value,
-    precioTotal: total,
+    precioTotal: totalExacto,
     cobroEfectivo:
       metodoSeleccionado.value === 1
-        ? total
+        ? totalExacto
         : metodoSeleccionado.value === 4
-          ? mixtoEfectivo.value
+          ? round2(mixtoEfectivo.value)
           : 0,
     cobroQr:
       metodoSeleccionado.value === 2
-        ? total
+        ? totalExacto
         : metodoSeleccionado.value === 4
-          ? mixtoQr.value
+          ? round2(mixtoQr.value)
           : 0,
     cobroTarjeta:
       metodoSeleccionado.value === 3
-        ? total
+        ? totalExacto
         : metodoSeleccionado.value === 4
-          ? mixtoTarjeta.value
+          ? round2(mixtoTarjeta.value)
           : 0,
-    montoRecibido: metodoSeleccionado.value === 1 ? (montoRecibido.value ?? total) : null,
-    cambio: metodoSeleccionado.value === 1 ? cambio.value : null,
+    montoRecibido: metodoSeleccionado.value === 1 ? round2(montoRecibido.value ?? totalExacto) : null,
+    cambio: metodoSeleccionado.value === 1 ? round2(cambio.value) : null,
     detalles: ventaStore.carrito.map((item) => ({
       inventarioId: item.inventarioId,
       productoId: item.productoId,

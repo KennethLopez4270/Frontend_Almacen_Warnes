@@ -11,7 +11,7 @@ const authStore = useAuthStore()
 
 // Mapa de títulos limpios para la barra superior
 const titulosRutas: Record<string, { modulo: string; titulo: string }> = {
-  '/pos': { modulo: 'Ventas', titulo: 'Terminal Punto de Venta (POS)' },
+  '/pos': { modulo: 'Ventas', titulo: 'Caja' },
   '/caja/historial-ventas': { modulo: 'Ventas', titulo: 'Historial de Transacciones' },
   '/ventas/clientes': { modulo: 'Ventas', titulo: 'Gestión de Clientes' },
   '/inventario': { modulo: 'Inventario', titulo: 'Lotes y Stock Físico' },
@@ -22,7 +22,7 @@ const titulosRutas: Record<string, { modulo: string; titulo: string }> = {
   '/caja/libro-mayor': { modulo: 'Control de Caja', titulo: 'Libro Mayor y Reportes' },
   '/dashboard': { modulo: 'Administración', titulo: 'Dashboard Ejecutivo y Métricas' },
   '/admin/usuarios': { modulo: 'Administración', titulo: 'Gestión Integral de Usuarios' },
-  '/admin/sesiones': { modulo: 'Administración', titulo: 'Auditoría de Sesiones' },
+  '/admin/sesiones': { modulo: 'Administración', titulo: 'Control de Turnos' },
   '/admin/configuracion': { modulo: 'Administración', titulo: 'Configuración Paramétrica del ERP' },
   '/notificaciones': { modulo: 'Notificaciones', titulo: 'Centro de Alertas y Notificaciones' },
 }
@@ -36,6 +36,7 @@ function irASeleccionarSucursal() {
 }
 
 const procesandoLogout = ref(false)
+const modalSalidaCajeroVisible = ref(false)
 
 async function handleLogout() {
   if (procesandoLogout.value) return
@@ -46,8 +47,7 @@ async function handleLogout() {
       try {
         const resumen = await cajaService.obtenerResumenTurno()
         if (resumen && resumen.requiereArqueo) {
-          procesandoLogout.value = false
-          router.push('/caja/arqueo')
+          modalSalidaCajeroVisible.value = true
           return
         }
       } catch (err) {
@@ -66,6 +66,17 @@ async function handleLogout() {
   } finally {
     procesandoLogout.value = false
   }
+}
+
+function irAArqueoYCerrarTurno() {
+  modalSalidaCajeroVisible.value = false
+  router.push('/caja/arqueo')
+}
+
+function soloCerrarSesionMantenerTurno() {
+  modalSalidaCajeroVisible.value = false
+  authStore.logout()
+  router.push('/')
 }
 </script>
 
@@ -137,6 +148,57 @@ async function handleLogout() {
         </button>
       </div>
     </div>
+
+    <Teleport to="body">
+      <div
+        v-if="modalSalidaCajeroVisible"
+        class="logout-choice-backdrop"
+        @click.self="modalSalidaCajeroVisible = false"
+      >
+        <div class="logout-choice-card">
+          <div class="logout-choice-header">
+            <h3>¿Cómo deseas salir del sistema?</h3>
+            <button
+              type="button"
+              class="logout-choice-close"
+              @click="modalSalidaCajeroVisible = false"
+            >&times;</button>
+          </div>
+          <div class="logout-choice-body">
+            <p class="logout-choice-desc">
+              Tienes un turno de caja activo. Elige si deseas finalizar tu jornada con Arqueo de Caja o solo cerrar sesión temporalmente manteniendo tu turno abierto.
+            </p>
+            <div class="logout-choice-actions">
+              <button
+                type="button"
+                class="logout-btn-arqueo"
+                @click="irAArqueoYCerrarTurno"
+              >
+                <span class="logout-btn-title">Hacer Arqueo y Cerrar Turno</span>
+                <span class="logout-btn-sub">Contar efectivo final, cuadrar caja y finalizar jornada laboral.</span>
+              </button>
+              <button
+                type="button"
+                class="logout-btn-mantener"
+                @click="soloCerrarSesionMantenerTurno"
+              >
+                <span class="logout-btn-title">Solo Cerrar Sesión (Mantener Turno Abierto)</span>
+                <span class="logout-btn-sub">Pausar en este equipo sin cerrar tu turno; al volver retomarás tu fondo inicial.</span>
+              </button>
+            </div>
+          </div>
+          <div class="logout-choice-footer">
+            <button
+              type="button"
+              class="logout-btn-cancel"
+              @click="modalSalidaCajeroVisible = false"
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </header>
 </template>
 
@@ -349,5 +411,132 @@ async function handleLogout() {
   .logout-label {
     display: none;
   }
+}
+
+.logout-choice-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.58);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+  z-index: 2500;
+}
+
+.logout-choice-card {
+  width: 100%;
+  max-width: 470px;
+  background: #ffffff;
+  border-radius: 14px;
+  border: 1px solid #e2e8f0;
+  box-shadow: 0 24px 48px rgba(15, 23, 42, 0.25);
+  overflow: hidden;
+}
+
+.logout-choice-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.25rem;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.logout-choice-header h3 {
+  margin: 0;
+  font-size: 1.02rem;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.logout-choice-close {
+  border: none;
+  background: transparent;
+  font-size: 1.4rem;
+  line-height: 1;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.logout-choice-body {
+  padding: 1.15rem 1.25rem;
+}
+
+.logout-choice-desc {
+  margin: 0 0 1rem 0;
+  font-size: 0.875rem;
+  line-height: 1.45;
+  color: #475569;
+}
+
+.logout-choice-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+
+.logout-btn-arqueo,
+.logout-btn-mantener {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 0.2rem;
+  width: 100%;
+  padding: 0.85rem 1rem;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: all 0.16s ease;
+}
+
+.logout-btn-arqueo {
+  background: #0f172a;
+  color: #ffffff;
+  border: 1px solid #0f172a;
+}
+
+.logout-btn-arqueo:hover {
+  background: #1e293b;
+}
+
+.logout-btn-mantener {
+  background: #f8fafc;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+}
+
+.logout-btn-mantener:hover {
+  background: #f1f5f9;
+  border-color: #94a3b8;
+}
+
+.logout-btn-title {
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.logout-btn-sub {
+  font-size: 0.78rem;
+  opacity: 0.82;
+}
+
+.logout-choice-footer {
+  padding: 0.75rem 1.25rem;
+  border-top: 1px solid #e2e8f0;
+  display: flex;
+  justify-content: flex-end;
+  background: #f8fafc;
+}
+
+.logout-btn-cancel {
+  padding: 0.45rem 0.95rem;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #334155;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
 }
 </style>

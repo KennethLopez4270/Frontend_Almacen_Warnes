@@ -24,13 +24,12 @@ export function useArqueoCaja() {
 
   const cargando = ref(true)
   const guardando = ref(false)
-  const omitiendo = ref(false)
   const error = ref<string | null>(null)
   const resumen = ref<ArqueoResumenTurnoDTO | null>(null)
   const sinTurnoActivo = ref(false)
+  const montoFinalDeclarado = ref<number | null>(null)
 
   // Modales
-  const modalOmitirVisible = ref(false)
   const modalConfirmarVisible = ref(false)
   const permanecerEnSistema = ref(!esCajero.value)
 
@@ -46,9 +45,12 @@ export function useArqueoCaja() {
     { id: 1, label: 'Efectivo' },
     { id: 2, label: 'QR' },
     { id: 3, label: 'Tarjeta' },
-    { id: 4, label: 'Mixto' },
     { id: 5, label: 'Otro' },
   ]
+
+  function obtenerNombreMetodo(tipo?: number | null): string {
+    return METODOS_CONCEPTO.find((m) => m.id === tipo)?.label || 'Otro'
+  }
 
   async function cargarResumenTurno() {
     cargando.value = true
@@ -118,13 +120,61 @@ export function useArqueoCaja() {
   const movSalidasTurno = computed(() => Number(resumen.value?.totalMovimientosSalida) || 0)
   const totalSalidasFinal = computed(() => sumaSalidasDeclaradas.value + movSalidasTurno.value)
 
-  // Balance y Diferencia de Arqueo:
-  // Esperado en sistema = Ventas del POS + Movimientos de Entrada ya registrados en caja
-  // Así solo se refleja Sobrante/Faltante si existen entradas adicionales o desajuste real.
-  const utilidadArqueo = computed(() => totalEntradasFinal.value - totalSalidasFinal.value)
+  // Balance físico de gaveta y Diferencia de Arqueo (precisión exacta al centavo):
+  // Efectivo Esperado = Monto Inicial + Ventas Efectivo (incl. parte efectivo de Mixto)
+  //                     + Entradas Efectivo (Movimientos + Arqueo)
+  //                     - Salidas Efectivo (Movimientos + Arqueo)
+  // QR, Tarjeta y Otro no alteran el efectivo físico esperado de gaveta.
+  // Diferencia = Monto Final Declarado - Efectivo Esperado (sin tolerancias)
+  const toCents = (val?: number | null) => Math.round((Number(val) || 0) * 100)
+
+  const montoInicial = computed(() => Number(resumen.value?.montoInicial) || 0)
+  const cajaHabilitada = computed(() => !esCajero.value || Boolean(resumen.value?.cajaHabilitada))
+  const ventasEfectivo = computed(() => Number(resumen.value?.totalVentasEfectivo) || 0)
+  const ventasDigitalQrTarjeta = computed(
+    () => (Number(resumen.value?.totalVentasQr) || 0) + (Number(resumen.value?.totalVentasTarjeta) || 0)
+  )
+  const movEntradasEfectivo = computed(() => Number(resumen.value?.totalMovimientosEntradaEfectivo) || 0)
+  const movSalidasEfectivo = computed(() => Number(resumen.value?.totalMovimientosSalidaEfectivo) || 0)
+  const arqueoEntradasEfectivo = computed(() =>
+    entradasDeclaradas.value
+      .filter((p) => !p.esSistema && p.tipo === 1)
+      .reduce((acc, p) => acc + (Number(p.monto) || 0), 0)
+  )
+  const arqueoSalidasEfectivo = computed(() =>
+    salidasDeclaradas.value
+      .filter((p) => p.tipo === 1)
+      .reduce((acc, p) => acc + (Number(p.monto) || 0), 0)
+  )
+  const totalEntradasEfectivoNetas = computed(
+    () => (toCents(movEntradasEfectivo.value) + toCents(arqueoEntradasEfectivo.value)) / 100
+  )
+  const totalSalidasEfectivoNetas = computed(
+    () => (toCents(movSalidasEfectivo.value) + toCents(arqueoSalidasEfectivo.value)) / 100
+  )
+  const efectivoEsperadoCaja = computed(() => {
+    const cents =
+      toCents(montoInicial.value) +
+      toCents(ventasEfectivo.value) +
+      toCents(movEntradasEfectivo.value) +
+      toCents(arqueoEntradasEfectivo.value) -
+      toCents(movSalidasEfectivo.value) -
+      toCents(arqueoSalidasEfectivo.value)
+    return cents / 100
+  })
+  const montoFinalValido = computed(
+    () =>
+      montoFinalDeclarado.value !== null &&
+      !Number.isNaN(Number(montoFinalDeclarado.value)) &&
+      Number(montoFinalDeclarado.value) >= 0
+  )
+
+  const utilidadArqueo = computed(() => (toCents(totalEntradasFinal.value) - toCents(totalSalidasFinal.value)) / 100)
   const totalVentasEsperadas = computed(() => Number(resumen.value?.totalVentasGeneral) || 0)
-  const totalEsperadoSistema = computed(() => totalVentasEsperadas.value + movEntradasTurno.value)
-  const diferenciaVentas = computed(() => totalEntradasFinal.value - totalEsperadoSistema.value)
+  const diferenciaCents = computed(() =>
+    montoFinalValido.value ? toCents(montoFinalDeclarado.value) - toCents(efectivoEsperadoCaja.value) : 0
+  )
+  const diferenciaVentas = computed(() => diferenciaCents.value / 100)
 
   function agregarEntrada() {
     if (!nuevaEntrada.monto || Number(nuevaEntrada.monto) <= 0) {
@@ -166,16 +216,31 @@ export function useArqueoCaja() {
   }
 
   function abrirConfirmacionArqueo() {
+    if (esCajero.value && !cajaHabilitada.value) {
+      toast.warning(
+        'La caja aún no tiene un monto inicial asignado por un Supervisor o Propietario.',
+        'Caja pendiente de apertura'
+      )
+      return
+    }
+    if (!montoFinalValido.value) {
+      toast.warning(
+        'Ingresa el Monto Final en efectivo físico contado en caja (puede ser Bs. 0.00).',
+        'Monto Final requerido'
+      )
+      return
+    }
     permanecerEnSistema.value = !esCajero.value
     modalConfirmarVisible.value = true
   }
 
   async function confirmarArqueoYCerrar() {
-    if (!resumen.value) return
+    if (!resumen.value || !montoFinalValido.value) return
     guardando.value = true
     error.value = null
 
     try {
+      const montoFinalNum = Number(montoFinalDeclarado.value)
       const snapshot = {
         resumenVentas: {
           conteo: resumen.value.conteoVentas,
@@ -187,9 +252,16 @@ export function useArqueoCaja() {
         resumenMovimientos: {
           entradas: resumen.value.totalMovimientosEntrada,
           salidas: resumen.value.totalMovimientosSalida,
+          entradasEfectivo: movEntradasEfectivo.value,
+          salidasEfectivo: movSalidasEfectivo.value,
           cantidad: resumen.value.cantidadMovimientos,
         },
         totalesArqueo: {
+          montoInicial: montoInicial.value,
+          entradasArqueoEfectivo: arqueoEntradasEfectivo.value,
+          salidasArqueoEfectivo: arqueoSalidasEfectivo.value,
+          efectivoEsperado: efectivoEsperadoCaja.value,
+          montoFinal: montoFinalNum,
           entradasDeclaradas: sumaEntradasDeclaradas.value,
           salidasDeclaradas: sumaSalidasDeclaradas.value,
           totalEntradasFinal: totalEntradasFinal.value,
@@ -202,14 +274,25 @@ export function useArqueoCaja() {
 
       await cajaService.registrarArqueo({
         sesionId: resumen.value.sesionId,
-        montoBase: null,
+        montoBase: montoInicial.value,
+        montoFinal: montoFinalNum,
         datosSnapshot: snapshot,
         entradas: entradasDeclaradas.value
           .filter((e) => (Number(e.monto) || 0) > 0)
-          .map((e) => ({ tipo: e.tipo, monto: Number(e.monto) || 0, descripcion: e.descripcion })),
+          .map((e) => ({
+            tipo: e.tipo,
+            monto: Number(e.monto) || 0,
+            descripcion: e.descripcion,
+            esSistema: Boolean(e.esSistema),
+          })),
         salidas: salidasDeclaradas.value
           .filter((s) => (Number(s.monto) || 0) > 0)
-          .map((s) => ({ tipo: s.tipo, monto: Number(s.monto) || 0, descripcion: s.descripcion })),
+          .map((s) => ({
+            tipo: s.tipo,
+            monto: Number(s.monto) || 0,
+            descripcion: s.descripcion,
+            esSistema: false,
+          })),
         periodo: 'Turno',
       })
 
@@ -233,20 +316,6 @@ export function useArqueoCaja() {
       toast.error(msgErr)
     } finally {
       guardando.value = false
-    }
-  }
-
-  async function ejecutarOmitirArqueo() {
-    omitiendo.value = true
-    try {
-      await cajaService.cerrarSesionDirecta(resumen.value?.sesionId)
-      modalOmitirVisible.value = false
-      authStore.logout()
-      router.push('/')
-    } catch (err: any) {
-      error.value = err.userMessage || 'No se pudo cerrar la sesión.'
-    } finally {
-      omitiendo.value = false
     }
   }
 
@@ -278,11 +347,22 @@ export function useArqueoCaja() {
     esPropietario,
     cargando,
     guardando,
-    omitiendo,
     error,
     resumen,
     sinTurnoActivo,
-    modalOmitirVisible,
+    montoInicial,
+    cajaHabilitada,
+    ventasEfectivo,
+    ventasDigitalQrTarjeta,
+    movEntradasEfectivo,
+    movSalidasEfectivo,
+    arqueoEntradasEfectivo,
+    arqueoSalidasEfectivo,
+    totalEntradasEfectivoNetas,
+    totalSalidasEfectivoNetas,
+    efectivoEsperadoCaja,
+    montoFinalDeclarado,
+    montoFinalValido,
     modalConfirmarVisible,
     permanecerEnSistema,
     entradasDeclaradas,
@@ -290,6 +370,7 @@ export function useArqueoCaja() {
     nuevaEntrada,
     nuevaSalida,
     METODOS_CONCEPTO,
+    obtenerNombreMetodo,
     movimientosEntradaList,
     movimientosSalidaList,
     sumaEntradasDeclaradas,
@@ -300,6 +381,7 @@ export function useArqueoCaja() {
     totalSalidasFinal,
     utilidadArqueo,
     totalVentasEsperadas,
+    diferenciaCents,
     diferenciaVentas,
     agregarEntrada,
     eliminarEntrada,
@@ -307,7 +389,6 @@ export function useArqueoCaja() {
     eliminarSalida,
     abrirConfirmacionArqueo,
     confirmarArqueoYCerrar,
-    ejecutarOmitirArqueo,
     formatearFechaHora,
     formatearMonto,
     cargarResumenTurno,

@@ -76,6 +76,7 @@
   gap: 0.875rem;
   padding: 1.15rem 1.5rem;
   border-bottom: 1px solid #e2e8f0;
+  flex-shrink: 0;
 }
 
 .inv-modal-header.danger {
@@ -290,6 +291,21 @@
   gap: 0.875rem;
 }
 
+/* Contenedor <form> intermedio dentro de modal-card para preservar scroll en body y footer fijo con padding */
+.modal-card > form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.modal-form:has(> .modal-body) {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
 /* Pie del modal */
 .inv-modal-footer,
 .prov-modal-footer,
@@ -298,24 +314,17 @@
   align-items: center;
   justify-content: flex-end;
   gap: 0.75rem;
-  padding-top: 1.15rem;
-  border-top: 1px solid #e2e8f0;
-  margin-top: 0.5rem;
-}
-
-.inv-modal-container > .inv-modal-footer,
-.prov-modal-container > .prov-modal-footer,
-.modal-card > .modal-footer {
+  flex-shrink: 0;
   padding: 1.15rem 1.5rem 1.35rem 1.5rem;
-  margin-top: 0;
   border-top: 1px solid #e2e8f0;
   background-color: #f8fafc;
+  margin-top: 0;
   border-bottom-left-radius: var(--erp-radius-2xl, 16px);
   border-bottom-right-radius: var(--erp-radius-2xl, 16px);
 }
 
-/* Pie de modal cuando se encuentra contenido dentro de un formulario (modal-form) */
-.modal-form > .modal-footer,
+/* Pie de modal cuando está directamente dentro de modal-form o body con padding propio (sin .modal-body hijo) */
+.modal-form:not(:has(> .modal-body)) > .modal-footer,
 .inv-modal-form > .inv-modal-footer,
 .prov-modal-form > .prov-modal-footer {
   padding: 1.15rem 1.5rem 1.35rem 1.5rem;
